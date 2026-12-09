@@ -1,7 +1,10 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 
+import LoadingState from './components/LoadingState';
 import LoginPage from './pages/LoginPage';
+import CustomerDashboardPage from './pages/CustomerDashboardPage';
+import CustomerProfilePage from './pages/CustomerProfilePage';
 import ProductsCatalogPage from './pages/ProductsCatalogPage';
 import CustomerOrdersPage from './pages/CustomerOrdersPage';
 import ReturnRequestsPage from './pages/ReturnRequestsPage';
@@ -15,22 +18,32 @@ import AdbmsLabPage from './pages/AdbmsLabPage';
 function ProtectedRoute({ children, allowedRoles }) {
   const { user, loading } = useAuth();
   if (loading) {
-    return <div style={{ padding: 30 }}>Loading session...</div>;
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <LoadingState message="Verifying session..." />
+      </div>
+    );
   }
   if (!user) {
     return <Navigate to="/login" replace />;
   }
   if (allowedRoles && !allowedRoles.includes(user.role)) {
-    return <Navigate to={user.role === 'admin' ? '/admin/dashboard' : '/orders'} replace />;
+    return <Navigate to={user.role === 'admin' ? '/admin/dashboard' : '/dashboard'} replace />;
   }
   return children;
 }
 
 function HomeRedirect() {
   const { user, loading } = useAuth();
-  if (loading) return <div style={{ padding: 30 }}>Loading...</div>;
+  if (loading) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <LoadingState message="Loading portal..." />
+      </div>
+    );
+  }
   if (!user) return <Navigate to="/login" replace />;
-  return <Navigate to={user.role === 'admin' ? '/admin/dashboard' : '/orders'} replace />;
+  return <Navigate to={user.role === 'admin' ? '/admin/dashboard' : '/dashboard'} replace />;
 }
 
 export default function App() {
@@ -42,6 +55,14 @@ export default function App() {
           <Route path="/" element={<HomeRedirect />} />
 
           {/* Customer Routes */}
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute allowedRoles={['customer']}>
+                <CustomerDashboardPage />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/products"
             element={
@@ -71,6 +92,14 @@ export default function App() {
             element={
               <ProtectedRoute allowedRoles={['customer']}>
                 <RefundsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute allowedRoles={['customer']}>
+                <CustomerProfilePage />
               </ProtectedRoute>
             }
           />

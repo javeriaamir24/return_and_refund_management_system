@@ -106,7 +106,10 @@ export default function AdbmsLabPage() {
   ];
 
   return (
-    <Layout title="ADBMS Concepts Lab (Live DB + Educational Simulations)">
+    <Layout
+      title="ADBMS Concepts Lab"
+      subtitle="Live MongoDB execution stats, transactions, views, schema validation &amp; simulations"
+    >
       {error && <div className="alert alert-error">{error}</div>}
 
       <div className="tabs">
@@ -126,10 +129,11 @@ export default function AdbmsLabPage() {
         <div>
           <div className="card">
             <div className="card-header">
-              <div className="card-title">Live Query Optimization & explain(&quot;executionStats&quot;)</div>
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div className="card-title">Live Query Optimization &amp; explain(&quot;executionStats&quot;)</div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <select
                   className="form-control"
+                  style={{ width: 'auto', minWidth: 230 }}
                   value={explainTarget}
                   onChange={(e) => setExplainTarget(e.target.value)}
                 >
@@ -143,7 +147,7 @@ export default function AdbmsLabPage() {
               </div>
             </div>
 
-            <p style={{ fontSize: 13, color: '#4b5563', marginBottom: 12 }}>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 14 }}>
               Compares a forced full collection scan (<code>COLLSCAN</code> via{' '}
               <code>hint(&#123;$natural: 1&#125;)</code>) against our MongoDB B-Tree index scan (
               <code>IXSCAN</code>) on actual project data.
@@ -151,8 +155,8 @@ export default function AdbmsLabPage() {
 
             {explainResult && (
               <div className="grid-2">
-                <div className="card" style={{ marginBottom: 0 }}>
-                  <div className="card-title" style={{ marginBottom: 8 }}>
+                <div className="card" style={{ marginBottom: 0, backgroundColor: 'var(--bg-surface)' }}>
+                  <div className="card-title" style={{ marginBottom: 10 }}>
                     Without Index (COLLSCAN)
                   </div>
                   <div className="code-box">
@@ -173,8 +177,8 @@ export default function AdbmsLabPage() {
                     )}
                   </div>
                 </div>
-                <div className="card" style={{ marginBottom: 0 }}>
-                  <div className="card-title" style={{ marginBottom: 8 }}>
+                <div className="card card-highlight" style={{ marginBottom: 0, backgroundColor: 'var(--bg-surface)' }}>
+                  <div className="card-title" style={{ marginBottom: 10 }}>
                     With Index (IXSCAN)
                   </div>
                   <div className="code-box">
@@ -222,7 +226,7 @@ export default function AdbmsLabPage() {
                         <td>{c.documentCount}</td>
                         <td>
                           {c.indexes.map((idx) => (
-                            <div key={idx.name} style={{ fontSize: 12, marginBottom: 3 }}>
+                            <div key={idx.name} style={{ fontSize: 12, marginBottom: 4 }}>
                               <span className="mono">{idx.name}</span> &rarr;{' '}
                               <code>{JSON.stringify(idx.key)}</code>{' '}
                               {idx.unique && <span className="badge badge-dark">UNIQUE</span>}
@@ -251,13 +255,15 @@ export default function AdbmsLabPage() {
               overview?.topology?.isReplicaSet ? 'alert-success' : 'alert-warn'
             }`}
           >
-            <strong>Live Topology Status:</strong>{' '}
-            {overview?.topology?.isReplicaSet
-              ? `Replica Set '${overview.topology.setName}' is ACTIVE. Real ACID transactions (startTransaction / commitTransaction / abortTransaction) are enabled.`
-              : `Standalone mode detected on ${overview?.topology?.host}:${overview?.topology?.port}. Multi-document ACID transactions require a single-node Replica Set (rs0).`}
+            <div>
+              <strong>Live Topology Status:</strong>{' '}
+              {overview?.topology?.isReplicaSet
+                ? `Replica Set '${overview.topology.setName}' is ACTIVE. Real ACID transactions (startTransaction / commitTransaction / abortTransaction) are enabled.`
+                : `Standalone mode detected on ${overview?.topology?.host}:${overview?.topology?.port}. Multi-document ACID transactions require a single-node Replica Set (rs0).`}
+            </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
             <button className="btn btn-primary" onClick={() => handleRunTxnDemo(false)}>
               Run ACID Transaction (COMMIT)
             </button>
@@ -267,13 +273,13 @@ export default function AdbmsLabPage() {
           </div>
 
           {txnResult && (
-            <div className="code-box" style={{ marginBottom: 14 }}>
+            <div className="code-box" style={{ marginBottom: 16 }}>
               {JSON.stringify(txnResult, null, 2)}
             </div>
           )}
 
-          <div className="card" style={{ backgroundColor: '#fafafa', marginBottom: 0 }}>
-            <div className="card-title" style={{ marginBottom: 8 }}>
+          <div className="card" style={{ backgroundColor: 'var(--bg-surface)', marginBottom: 0 }}>
+            <div className="card-title" style={{ marginBottom: 10 }}>
               Windows Single-Node Replica Set Setup (Required for Real MongoDB ACID Transactions)
             </div>
             <div className="code-box">
@@ -293,7 +299,7 @@ export default function AdbmsLabPage() {
                 Attempt Invalid Direct Insert (Bypass Mongoose)
               </button>
             </div>
-            <p style={{ fontSize: 13, color: '#4b5563', marginBottom: 10 }}>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>
               Attempts to insert a product with <code>price: -99.99</code>,{' '}
               <code>stockQuantity: -5</code>, and invalid <code>category</code> directly via the
               MongoDB driver. MongoDB Server rejects it with error code <code>121</code>.
@@ -312,7 +318,7 @@ export default function AdbmsLabPage() {
             </div>
             {viewsResult && (
               <div>
-                <p style={{ fontSize: 13, marginBottom: 10 }}>
+                <p style={{ fontSize: 13, marginBottom: 12 }}>
                   Views found in <code>return_refund_db</code>:{' '}
                   <strong>{viewsResult.viewsPresent.join(', ')}</strong>
                 </p>
@@ -342,35 +348,37 @@ export default function AdbmsLabPage() {
             </button>
           </div>
           <div className="alert">
-            <strong>Honest Technical Note:</strong> MongoDB uses the WiredTiger storage engine
-            (B-Trees internally) and does not expose raw Heap/Sequential/Hashed disk files via
-            application queries. This educational simulation maps your live <code>products</code>{' '}
-            documents into Heap, Sequential, and Hashed layouts.
+            <div>
+              <strong>Honest Technical Note:</strong> MongoDB uses the WiredTiger storage engine
+              (B-Trees internally) and does not expose raw Heap/Sequential/Hashed disk files via
+              application queries. This educational simulation maps your live <code>products</code>{' '}
+              documents into Heap, Sequential, and Hashed layouts.
+            </div>
           </div>
 
           {fileOrgData && (
             <div className="grid-3">
-              <div className="card" style={{ marginBottom: 0 }}>
+              <div className="card" style={{ marginBottom: 0, backgroundColor: 'var(--bg-surface)' }}>
                 <div className="card-title">1. Heap File (O(N) Search)</div>
-                <p style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>
+                <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 8 }}>
                   Records stored in arrival order; inserting is O(1), searching requires linear scan.
                 </p>
                 <div className="code-box">
                   {JSON.stringify(fileOrgData.heapFile, null, 2)}
                 </div>
               </div>
-              <div className="card" style={{ marginBottom: 0 }}>
+              <div className="card" style={{ marginBottom: 0, backgroundColor: 'var(--bg-surface)' }}>
                 <div className="card-title">2. Sequential File (O(log N) Binary Search)</div>
-                <p style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>
+                <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 8 }}>
                   Records sorted physically by SKU key for fast range and binary search.
                 </p>
                 <div className="code-box">
                   {JSON.stringify(fileOrgData.sequentialFile, null, 2)}
                 </div>
               </div>
-              <div className="card" style={{ marginBottom: 0 }}>
+              <div className="card" style={{ marginBottom: 0, backgroundColor: 'var(--bg-surface)' }}>
                 <div className="card-title">3. Hashed File (O(1) Bucket Lookup)</div>
-                <p style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>
+                <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 8 }}>
                   Hash function: <code>sum(ASCII(sku)) % 5</code> maps keys directly to buckets.
                 </p>
                 <div className="code-box">
@@ -392,13 +400,13 @@ export default function AdbmsLabPage() {
               </div>
               <select
                 className="form-control"
-                style={{ maxWidth: 280 }}
+                style={{ maxWidth: 300 }}
                 value={concurrencyMode}
                 onChange={(e) => setConcurrencyMode(e.target.value)}
               >
-                <option value="2PL_DEADLOCK">Lock-Based (Strict 2PL & Deadlock)</option>
+                <option value="2PL_DEADLOCK">Lock-Based (Strict 2PL &amp; Deadlock)</option>
                 <option value="TIMESTAMP">Timestamp Ordering Protocol</option>
-                <option value="MVCC">MVCC (Snapshot Isolation & MongoDB WiredTiger)</option>
+                <option value="MVCC">MVCC (Snapshot Isolation &amp; MongoDB WiredTiger)</option>
               </select>
             </div>
             {concurrencyMode === '2PL_DEADLOCK' && (
@@ -421,7 +429,7 @@ export default function AdbmsLabPage() {
           <div className="card">
             <div className="card-header">
               <div className="card-title">
-                ARIES Recovery & WAL Simulator (Educational Walkthrough)
+                ARIES Recovery &amp; WAL Simulator (Educational Walkthrough)
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
@@ -440,11 +448,11 @@ export default function AdbmsLabPage() {
                 </button>
               </div>
             </div>
-            <p style={{ fontSize: 13, marginBottom: 8 }}>
+            <p style={{ fontSize: 13, marginBottom: 10 }}>
               <strong>Current Stage:</strong> {ariesSteps[ariesStep].phase}
             </p>
             <div className="code-box">{ariesSteps[ariesStep].log}</div>
-            <p style={{ fontSize: 12, color: '#6b7280', marginTop: 10 }}>
+            <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 10 }}>
               Note: Internally, MongoDB WiredTiger uses Write-Ahead Logging (the journal) + periodic
               checkpoints every 60 seconds to guarantee Durability after crash recovery.
             </p>
@@ -456,8 +464,8 @@ export default function AdbmsLabPage() {
       {activeTab === 'concepts' && (
         <div className="grid-2">
           <div className="card">
-            <div className="card-title" style={{ marginBottom: 8 }}>
-              SQL / PL-SQL vs MongoDB & Mongoose Middleware
+            <div className="card-title" style={{ marginBottom: 10 }}>
+              SQL / PL-SQL vs MongoDB &amp; Mongoose Middleware
             </div>
             <div className="code-box">
               {`-- SQL Trigger Example (PL/SQL / T-SQL):\nCREATE TRIGGER trg_hash_password BEFORE INSERT ON users\nFOR EACH ROW BEGIN ... END;\n\n// Equivalent in our Project (User.js Mongoose Pre-Save Hook):\nuserSchema.pre('save', async function(next) {\n  if (!this.isModified('passwordHash')) return next();\n  this.passwordHash = await bcrypt.hash(this.passwordHash, 10);\n});\n\n// Stored Procedure Equivalent:\n// backend/controllers/refundController.js -> processRefund() inside runWithAcidTransaction()`}
@@ -465,29 +473,29 @@ export default function AdbmsLabPage() {
           </div>
 
           <div className="card">
-            <div className="card-title" style={{ marginBottom: 8 }}>
-              Distributed Databases & Emerging Technologies
+            <div className="card-title" style={{ marginBottom: 10 }}>
+              Distributed Databases &amp; Emerging Technologies
             </div>
-            <ul style={{ paddingLeft: 18, fontSize: 13, color: '#374151', lineHeight: 1.7 }}>
+            <ul style={{ paddingLeft: 18, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.8 }}>
               <li>
-                <strong>Replication:</strong> Primary + Secondary nodes replicate via OpLog. A single-node
+                <strong style={{ color: 'var(--text-primary)' }}>Replication:</strong> Primary + Secondary nodes replicate via OpLog. A single-node
                 replica set enables ACID transactions locally, NOT real high availability.
               </li>
               <li>
-                <strong>Horizontal Fragmentation (Sharding):</strong> Hash sharding{' '}
+                <strong style={{ color: 'var(--text-primary)' }}>Horizontal Fragmentation (Sharding):</strong> Hash sharding{' '}
                 <code>orders</code> &amp; <code>returnRequests</code> by <code>customerId</code>{' '}
                 keeps customer history co-located on the same shard.
               </li>
               <li>
-                <strong>Big Data:</strong> Streaming return logs to Spark/Hadoop to detect regional
+                <strong style={{ color: 'var(--text-primary)' }}>Big Data:</strong> Streaming return logs to Spark/Hadoop to detect regional
                 defective product spikes in real time.
               </li>
               <li>
-                <strong>Cloud Databases:</strong> MongoDB Atlas / managed multi-region clusters for
+                <strong style={{ color: 'var(--text-primary)' }}>Cloud Databases:</strong> MongoDB Atlas / managed multi-region clusters for
                 elastic holiday return traffic.
               </li>
               <li>
-                <strong>Graph Databases (Neo4j):</strong> Modeling Customer &rarr; Address &rarr;
+                <strong style={{ color: 'var(--text-primary)' }}>Graph Databases (Neo4j):</strong> Modeling Customer &rarr; Address &rarr;
                 Device &rarr; Return edges to detect coordinated refund fraud rings.
               </li>
             </ul>

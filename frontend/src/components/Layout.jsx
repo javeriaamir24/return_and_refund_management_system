@@ -1,42 +1,76 @@
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import {
+  IconBox,
+  IconDashboard,
+  IconDatabase,
+  IconLogOut,
+  IconMenu,
+  IconRefund,
+  IconReturn,
+  IconShield,
+  IconShoppingBag,
+  IconUser,
+  IconUsers
+} from './Icons';
 
-export default function Layout({ title, children }) {
+export default function Layout({ title, subtitle, children }) {
   const { user, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const isAdmin = user?.role === 'admin';
 
   const customerLinks = [
-    { to: '/products', label: 'Products & Place Order' },
-    { to: '/orders', label: 'My Orders' },
-    { to: '/returns', label: 'My Return Requests' },
-    { to: '/refunds', label: 'My Refunds' }
+    { to: '/dashboard', label: 'Dashboard', icon: <IconDashboard size={17} /> },
+    { to: '/products', label: 'Products & Shop', icon: <IconBox size={17} /> },
+    { to: '/orders', label: 'My Orders', icon: <IconShoppingBag size={17} /> },
+    { to: '/returns', label: 'Return Requests', icon: <IconReturn size={17} /> },
+    { to: '/refunds', label: 'Refund Tracking', icon: <IconRefund size={17} /> },
+    { to: '/profile', label: 'My Profile', icon: <IconUser size={17} /> }
   ];
 
   const adminLinks = [
-    { to: '/admin/dashboard', label: 'Dashboard & Reports' },
-    { to: '/admin/returns', label: 'Return Requests' },
-    { to: '/admin/refunds', label: 'Refunds Management' },
-    { to: '/admin/orders', label: 'All Orders' },
-    { to: '/admin/products', label: 'Products & Inventory' },
-    { to: '/admin/customers', label: 'Customers Directory' },
-    { to: '/admin/adbms-lab', label: 'ADBMS Concepts Lab' }
+    { to: '/admin/dashboard', label: 'Dashboard & Reports', icon: <IconDashboard size={17} /> },
+    { to: '/admin/returns', label: 'Return Requests', icon: <IconReturn size={17} /> },
+    { to: '/admin/refunds', label: 'Refund Management', icon: <IconRefund size={17} /> },
+    { to: '/admin/orders', label: 'All Orders', icon: <IconShoppingBag size={17} /> },
+    { to: '/admin/products', label: 'Products & Inventory', icon: <IconBox size={17} /> },
+    { to: '/admin/customers', label: 'Customers Directory', icon: <IconUsers size={17} /> },
+    { to: '/admin/adbms-lab', label: 'ADBMS Concepts Lab', icon: <IconDatabase size={17} /> }
   ];
 
   const links = isAdmin ? adminLinks : customerLinks;
+  const initials = (user?.name || 'U')
+    .split(' ')
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
     <div className="app-shell">
+      {/* Mobile Sidebar Backdrop */}
+      <div
+        className={`sidebar-backdrop ${sidebarOpen ? 'open' : ''}`}
+        onClick={() => setSidebarOpen(false)}
+      />
+
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="sidebar-brand">
-          <h1>Return & Refund MS</h1>
-          <span>ADBMS Semester Project</span>
+          <div className="brand-mark">
+            <IconReturn size={19} />
+          </div>
+          <div>
+            <h1>Return &amp; Refund MS</h1>
+            <span>Commerce Operations</span>
+          </div>
         </div>
 
         <nav className="sidebar-nav">
-          <div className="nav-section-label">{isAdmin ? 'Administrator' : 'Customer Portal'}</div>
+          <div className="nav-section-label">
+            {isAdmin ? 'Admin Console' : 'Customer Portal'}
+          </div>
           {links.map((link) => (
             <NavLink
               key={link.to}
@@ -44,41 +78,56 @@ export default function Layout({ title, children }) {
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
             >
-              {link.label}
+              {link.icon}
+              <span>{link.label}</span>
             </NavLink>
           ))}
         </nav>
 
         <div className="sidebar-footer">
-          <div className="sidebar-user-name">{user?.name}</div>
-          <div className="sidebar-user-role">
-            {user?.role} &bull; {user?.email}
+          <div className="sidebar-user-row">
+            <div className="user-avatar">{initials}</div>
+            <div style={{ minWidth: 0 }}>
+              <div className="sidebar-user-name">{user?.name}</div>
+              <div className="sidebar-user-role">{user?.email}</div>
+            </div>
           </div>
           <button
             className="btn btn-secondary btn-sm"
             style={{ width: '100%' }}
             onClick={logout}
           >
-            Sign Out
+            <IconLogOut size={15} />
+            <span>Sign Out</span>
           </button>
         </div>
       </aside>
 
       <div className="main-area">
         <header className="topbar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <button
               className="btn btn-secondary btn-sm mobile-menu-btn"
               onClick={() => setSidebarOpen(!sidebarOpen)}
+              aria-label="Toggle navigation menu"
             >
-              Menu
+              <IconMenu size={17} />
             </button>
-            <h2 className="topbar-title">{title}</h2>
+            <div>
+              <h2 className="topbar-title">{title}</h2>
+              {subtitle && <div className="topbar-subtitle">{subtitle}</div>}
+            </div>
           </div>
 
           <div className="topbar-meta">
-            <span className="badge badge-neutral">DB: return_refund_db</span>
-            <span className="badge badge-dark">{isAdmin ? 'Admin Role' : 'Customer Role'}</span>
+            <span className="badge badge-neutral badge-hide-sm">
+              <IconDatabase size={12} />
+              return_refund_db
+            </span>
+            <span className="badge badge-dark">
+              <IconShield size={12} />
+              {isAdmin ? 'Admin' : 'Customer'}
+            </span>
           </div>
         </header>
 

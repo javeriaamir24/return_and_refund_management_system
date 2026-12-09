@@ -17,5 +17,10 @@ export default function StatusBadge({ status }) {
     Cancelled: 'badge badge-rejected'
   };
 
-  return <span className={map[status] || 'badge badge-neutral'}>{status}</span>;
+  return (
+    <span className={map[status] || 'badge badge-neutral'}>
+      <span className="badge-dot" />
+      {status}
+    </span>
+  );
 }

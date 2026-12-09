@@ -1,7 +1,19 @@
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout';
+import StatusBadge from '../components/StatusBadge';
+import LoadingState from '../components/LoadingState';
 import { VerticalBarChart, HorizontalBarList } from '../components/SimpleCharts';
 import { api } from '../services/api';
+import {
+  IconBox,
+  IconCheck,
+  IconClock,
+  IconClose,
+  IconRefund,
+  IconReturn,
+  IconShoppingBag,
+  IconUsers
+} from '../components/Icons';
 
 export default function AdminDashboardPage() {
   const [data, setData] = useState(null);
@@ -18,15 +30,15 @@ export default function AdminDashboardPage() {
 
   if (loading) {
     return (
-      <Layout title="Admin Dashboard & Reports">
-        <div>Loading live MongoDB aggregation statistics...</div>
+      <Layout title="Admin Dashboard &amp; Reports" subtitle="Live MongoDB aggregation analytics">
+        <LoadingState message="Loading live MongoDB aggregation statistics..." />
       </Layout>
     );
   }
 
   if (error) {
     return (
-      <Layout title="Admin Dashboard & Reports">
+      <Layout title="Admin Dashboard &amp; Reports" subtitle="Live MongoDB aggregation analytics">
         <div className="alert alert-error">{error}</div>
       </Layout>
     );
@@ -35,70 +47,117 @@ export default function AdminDashboardPage() {
   const s = data.summary;
   const p = data.pipelines;
   const topology = data.topology;
+  const totalReturnRequests =
+    (s.pendingReturns || 0) +
+    (s.approvedReturns || 0) +
+    (s.rejectedReturns || 0) +
+    (s.refundedReturns || 0);
 
   return (
-    <Layout title="Admin Dashboard & Reports">
+    <Layout
+      title="Admin Dashboard &amp; Reports"
+      subtitle="Real-time e-commerce operations, returns, and refund analytics"
+    >
       {!topology?.isReplicaSet && (
         <div className="alert alert-warn">
-          <strong>MongoDB Topology Notice:</strong> Connected in <code>standalone</code> mode on{' '}
-          <code>{topology?.host}:{topology?.port}</code>. Aggregation, indexing, and views are active.
-          To enable multi-document ACID transactions, configure single-node replica set{' '}
-          <code>rs0</code> (see <code>database/scripts/setup-replicaset-instructions.txt</code>).
+          <div>
+            <strong>MongoDB Topology Notice:</strong> Connected in <code>standalone</code> mode on{' '}
+            <code>{topology?.host}:{topology?.port}</code>. Aggregation, indexing, and views are active.
+            To enable multi-document ACID transactions, configure single-node replica set{' '}
+            <code>rs0</code>.
+          </div>
         </div>
       )}
 
       {topology?.isReplicaSet && (
         <div className="alert alert-success">
-          <strong>MongoDB Replica Set Active:</strong> <code>{topology.setName}</code> &bull;
-          Multi-document ACID transactions enabled.
+          <div>
+            <strong>MongoDB Replica Set Active:</strong> <code>{topology.setName}</code> &bull;
+            Multi-document ACID transactions enabled.
+          </div>
         </div>
       )}
 
+      {/* Key Statistics Grid */}
       <div className="kpi-grid">
-        <div className="kpi-card">
-          <div className="kpi-label">Total Customers</div>
-          <div className="kpi-value">{s.totalCustomers}</div>
-          <div className="kpi-sub">Registered customer accounts</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Total Products</div>
-          <div className="kpi-value">{s.totalProducts}</div>
-          <div className="kpi-sub">Active catalog SKUs</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Total Orders</div>
+        <div className="kpi-card stagger-1">
+          <div className="kpi-top">
+            <span className="kpi-label">Total Orders</span>
+            <span className="kpi-icon"><IconShoppingBag size={17} /></span>
+          </div>
           <div className="kpi-value">{s.totalOrders}</div>
           <div className="kpi-sub">
-            Total Sales: ${s.totalSalesAmount.toFixed(2)} ({s.returnedOrdersCount} returned)
+            Sales: ${s.totalSalesAmount.toFixed(2)} ({s.returnedOrdersCount} returned)
           </div>
         </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Pending Returns</div>
+
+        <div className="kpi-card stagger-2">
+          <div className="kpi-top">
+            <span className="kpi-label">Total Return Requests</span>
+            <span className="kpi-icon"><IconReturn size={17} /></span>
+          </div>
+          <div className="kpi-value">{totalReturnRequests || p.returnRequestsByStatus.reduce((sum, r) => sum + r.count, 0)}</div>
+          <div className="kpi-sub">Across all order statuses</div>
+        </div>
+
+        <div className="kpi-card stagger-3">
+          <div className="kpi-top">
+            <span className="kpi-label">Pending Requests</span>
+            <span className="kpi-icon"><IconClock size={17} /></span>
+          </div>
           <div className="kpi-value">{s.pendingReturns}</div>
           <div className="kpi-sub">Awaiting admin review</div>
         </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Approved Returns</div>
+
+        <div className="kpi-card stagger-4">
+          <div className="kpi-top">
+            <span className="kpi-label">Approved Returns</span>
+            <span className="kpi-icon"><IconCheck size={16} /></span>
+          </div>
           <div className="kpi-value">{s.approvedReturns}</div>
           <div className="kpi-sub">Ready for refund processing</div>
         </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Rejected Returns</div>
+
+        <div className="kpi-card stagger-5">
+          <div className="kpi-top">
+            <span className="kpi-label">Rejected Returns</span>
+            <span className="kpi-icon"><IconClose size={16} /></span>
+          </div>
           <div className="kpi-value">{s.rejectedReturns}</div>
           <div className="kpi-sub">Declined with reason</div>
         </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Total Refunds</div>
-          <div className="kpi-value">{s.totalRefunds}</div>
-          <div className="kpi-sub">{s.completedRefunds} completed</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Total Refund Amount</div>
+
+        <div className="kpi-card stagger-6">
+          <div className="kpi-top">
+            <span className="kpi-label">Total Refund Amount</span>
+            <span className="kpi-icon"><IconRefund size={17} /></span>
+          </div>
           <div className="kpi-value">${s.totalRefundAmount.toFixed(2)}</div>
+          <div className="kpi-sub">
+            {s.completedRefunds} of {s.totalRefunds} refund(s) completed
+          </div>
+        </div>
+
+        <div className="kpi-card stagger-7">
+          <div className="kpi-top">
+            <span className="kpi-label">Total Customers</span>
+            <span className="kpi-icon"><IconUsers size={17} /></span>
+          </div>
+          <div className="kpi-value">{s.totalCustomers}</div>
           <div className="kpi-sub">Avg Order: ${s.averageOrderValue.toFixed(2)}</div>
+        </div>
+
+        <div className="kpi-card stagger-8">
+          <div className="kpi-top">
+            <span className="kpi-label">Total Products</span>
+            <span className="kpi-icon"><IconBox size={17} /></span>
+          </div>
+          <div className="kpi-value">{s.totalProducts}</div>
+          <div className="kpi-sub">Active catalog SKUs</div>
         </div>
       </div>
 
+      {/* Analytics Charts */}
       <div className="grid-2">
         <VerticalBarChart
           title="Monthly Returns"
@@ -137,9 +196,13 @@ export default function AdminDashboardPage() {
         />
       </div>
 
+      {/* Aggregation Breakdown Table */}
       <div className="card">
         <div className="card-header">
-          <div className="card-title">Return Requests Grouped by Status (Aggregation Pipeline)</div>
+          <div>
+            <div className="card-title">Return Requests Grouped by Status</div>
+            <div className="card-subtitle">Live MongoDB Aggregation Pipeline breakdown</div>
+          </div>
         </div>
         <div className="table-wrap">
           <table>
@@ -154,10 +217,14 @@ export default function AdminDashboardPage() {
               {p.returnRequestsByStatus.map((row) => (
                 <tr key={row._id}>
                   <td>
-                    <strong>{row._id}</strong>
+                    <StatusBadge status={row._id} />
                   </td>
-                  <td>{row.count}</td>
-                  <td>${(row.totalRequestedAmount || 0).toFixed(2)}</td>
+                  <td>
+                    <strong>{row.count}</strong>
+                  </td>
+                  <td>
+                    <strong>${(row.totalRequestedAmount || 0).toFixed(2)}</strong>
+                  </td>
                 </tr>
               ))}
             </tbody>

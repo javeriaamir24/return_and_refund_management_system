@@ -1,36 +1,41 @@
+import EmptyState from './EmptyState';
+
 /**
- * Simple, beginner-friendly monochrome Bar Chart component.
- * Uses pure CSS/HTML flex bars so it requires zero external chart libraries
- * and works completely offline.
+ * Simple, beginner-friendly Dark Burgundy Bar Chart components.
+ * Uses pure CSS/HTML flex bars with smooth CSS grow animations and zero external chart libraries.
  */
 export function VerticalBarChart({ title, subtitle, data, labelKey, valueKey, formatValue }) {
   const maxValue = Math.max(...(data || []).map((d) => Number(d[valueKey]) || 0), 1);
 
   return (
-    <div className="card">
+    <div className="card animate-fade-in">
       <div className="card-header">
         <div>
           <div className="card-title">{title}</div>
-          {subtitle && <div style={{ fontSize: 12, color: '#6b7280' }}>{subtitle}</div>}
+          {subtitle && <div className="card-subtitle">{subtitle}</div>}
         </div>
       </div>
 
       {!data || data.length === 0 ? (
-        <div style={{ color: '#6b7280', fontSize: 13 }}>No MongoDB records available yet.</div>
+        <EmptyState
+          title="No Chart Data Yet"
+          description="MongoDB aggregation records will appear here once transactions exist."
+        />
       ) : (
         <div
           style={{
             display: 'flex',
             alignItems: 'flex-end',
-            gap: 14,
-            height: 185,
-            paddingTop: 18,
-            borderBottom: '1px solid #e5e7eb'
+            gap: 16,
+            height: 205,
+            paddingTop: 22,
+            paddingBottom: 4,
+            borderBottom: '1px solid var(--border-color)'
           }}
         >
           {data.map((item, idx) => {
             const val = Number(item[valueKey]) || 0;
-            const heightPct = Math.max(Math.round((val / maxValue) * 130), 6);
+            const heightPx = Math.max(Math.round((val / maxValue) * 140), 8);
             return (
               <div
                 key={idx}
@@ -43,23 +48,34 @@ export function VerticalBarChart({ title, subtitle, data, labelKey, valueKey, fo
                   height: '100%'
                 }}
               >
-                <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 4 }}>
+                <div
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: 'var(--text-primary)',
+                    marginBottom: 6
+                  }}
+                >
                   {formatValue ? formatValue(val) : val}
                 </div>
                 <div
                   style={{
                     width: '100%',
-                    maxWidth: 46,
-                    height: `${heightPct}px`,
-                    backgroundColor: '#111827',
-                    borderRadius: '4px 4px 0 0'
+                    maxWidth: 48,
+                    height: `${heightPx}px`,
+                    background: 'linear-gradient(180deg, #B83250 0%, #800020 100%)',
+                    border: '1px solid rgba(184, 50, 80, 0.5)',
+                    borderRadius: '6px 6px 2px 2px',
+                    boxShadow: '0 4px 14px rgba(128, 0, 32, 0.3)',
+                    transformOrigin: 'bottom',
+                    animation: `growBarVertical 0.55s cubic-bezier(0.22, 1, 0.36, 1) ${idx * 0.06}s both`
                   }}
                 />
                 <div
                   style={{
                     fontSize: 11,
-                    color: '#4b5563',
-                    marginTop: 6,
+                    color: 'var(--text-secondary)',
+                    marginTop: 8,
                     textAlign: 'center',
                     wordBreak: 'break-word'
                   }}
@@ -79,43 +95,66 @@ export function HorizontalBarList({ title, subtitle, data, labelKey, valueKey, s
   const maxValue = Math.max(...(data || []).map((d) => Number(d[valueKey]) || 0), 1);
 
   return (
-    <div className="card">
+    <div className="card animate-fade-in">
       <div className="card-header">
         <div>
           <div className="card-title">{title}</div>
-          {subtitle && <div style={{ fontSize: 12, color: '#6b7280' }}>{subtitle}</div>}
+          {subtitle && <div className="card-subtitle">{subtitle}</div>}
         </div>
       </div>
 
       {!data || data.length === 0 ? (
-        <div style={{ color: '#6b7280', fontSize: 13 }}>No MongoDB records available yet.</div>
+        <EmptyState
+          title="No Aggregation Data"
+          description="Records will populate automatically as returns are processed."
+        />
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
           {data.map((item, idx) => {
             const val = Number(item[valueKey]) || 0;
-            const widthPct = Math.max(Math.round((val / maxValue) * 100), 4);
+            const widthPct = Math.max(Math.round((val / maxValue) * 100), 6);
             return (
               <div key={idx}>
                 <div
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
-                    fontSize: 12,
-                    marginBottom: 4
+                    alignItems: 'center',
+                    fontSize: 12.5,
+                    marginBottom: 6,
+                    gap: 8
                   }}
                 >
-                  <span style={{ fontWeight: 500 }}>
+                  <span style={{ fontWeight: 500, color: 'var(--text-primary)' }}>
                     {item[labelKey]}
-                    {secondaryKey && item[secondaryKey] ? ` (${item[secondaryKey]})` : ''}
+                    {secondaryKey && item[secondaryKey] ? (
+                      <span className="mono" style={{ color: 'var(--text-secondary)', marginLeft: 6 }}>
+                        ({item[secondaryKey]})
+                      </span>
+                    ) : (
+                      ''
+                    )}
                   </span>
-                  <span style={{ fontWeight: 700 }}>{val}</span>
+                  <span
+                    style={{
+                      fontWeight: 700,
+                      color: 'var(--accent-crimson)',
+                      backgroundColor: 'rgba(128, 0, 32, 0.16)',
+                      padding: '1px 8px',
+                      borderRadius: 999,
+                      fontSize: 11.5
+                    }}
+                  >
+                    {val}
+                  </span>
                 </div>
                 <div
                   style={{
                     width: '100%',
-                    height: 8,
-                    backgroundColor: '#e5e7eb',
-                    borderRadius: 4,
+                    height: 9,
+                    backgroundColor: 'var(--bg-surface)',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: 999,
                     overflow: 'hidden'
                   }}
                 >
@@ -123,7 +162,10 @@ export function HorizontalBarList({ title, subtitle, data, labelKey, valueKey, s
                     style={{
                       width: `${widthPct}%`,
                       height: '100%',
-                      backgroundColor: '#111827'
+                      background: 'linear-gradient(90deg, #5A0018 0%, #800020 55%, #B83250 100%)',
+                      borderRadius: 999,
+                      transformOrigin: 'left',
+                      animation: `growBarHorizontal 0.6s cubic-bezier(0.22, 1, 0.36, 1) ${idx * 0.06}s both`
                     }}
                   />
                 </div>

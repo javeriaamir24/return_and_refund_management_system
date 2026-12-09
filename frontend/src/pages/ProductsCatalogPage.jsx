@@ -1,7 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
+import EmptyState from '../components/EmptyState';
+import LoadingState from '../components/LoadingState';
 import { api } from '../services/api';
+import {
+  IconBox,
+  IconClose,
+  IconEye,
+  IconPlus,
+  IconSearch,
+  IconShoppingBag
+} from '../components/Icons';
 
 const CATEGORIES = ['All', 'Electronics', 'Audio', 'Accessories', 'Wearables', 'Home & Office', 'Storage'];
 
@@ -13,6 +23,8 @@ export default function ProductsCatalogPage() {
   const [cart, setCart] = useState([]);
   const [paymentMethod, setPaymentMethod] = useState('Card');
   const [loading, setLoading] = useState(true);
+  const [placingOrder, setPlacingOrder] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState(null);
   const [message, setMessage] = useState(null);
 
   const loadProducts = async () => {
@@ -23,7 +35,7 @@ export default function ProductsCatalogPage() {
       if (search.trim()) params.set('search', search.trim());
       const query = params.toString() ? `?${params.toString()}` : '';
       const res = await api.getProducts(query);
-      setProducts(res.products);
+      setProducts(res.products || []);
     } catch (err) {
       setMessage({ type: 'error', text: err.message });
     } finally {
@@ -34,6 +46,11 @@ export default function ProductsCatalogPage() {
   useEffect(() => {
     loadProducts();
   }, [category]);
+
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    loadProducts();
+  };
 
   const addToCart = (product) => {
     setMessage(null);
@@ -66,6 +83,7 @@ export default function ProductsCatalogPage() {
   const placeOrder = async () => {
     if (cart.length === 0) return;
     setMessage(null);
+    setPlacingOrder(true);
     try {
       const payload = {
         paymentMethod,
@@ -75,25 +93,29 @@ export default function ProductsCatalogPage() {
       setCart([]);
       setMessage({
         type: 'success',
-        text: `Order ${res.order.orderNumber} placed! Mode: ${res.transactionMeta?.mode}`
+        text: `Order ${res.order.orderNumber} placed successfully! (${res.transactionMeta?.mode || 'Recorded'})`
       });
       loadProducts();
     } catch (err) {
       setMessage({ type: 'error', text: err.message });
+    } finally {
+      setPlacingOrder(false);
     }
   };
 
   const cartTotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
 
   return (
-    <Layout title="Products & Place Order">
+    <Layout
+      title="Products &amp; Place Order"
+      subtitle="Browse live catalog items and place orders"
+    >
       {message && (
         <div className={`alert ${message.type === 'error' ? 'alert-error' : 'alert-success'}`}>
-          {message.text}{' '}
+          <span>{message.text}</span>
           {message.type === 'success' && (
             <button
               className="btn btn-secondary btn-sm"
-              style={{ marginLeft: 10 }}
               onClick={() => navigate('/orders')}
             >
               View My Orders
@@ -102,47 +124,53 @@ export default function ProductsCatalogPage() {
         </div>
       )}
 
+      {/* Search & Category Filter Bar */}
       <div className="card">
-        <div className="form-grid" style={{ alignItems: 'end' }}>
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label>Filter by Category (Indexed Query)</label>
-            <select
-              className="form-control"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label>Search Name or SKU</label>
+        <form onSubmit={handleSearchSubmit} style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+          <div className="input-wrapper" style={{ flex: 1, minWidth: 220 }}>
+            <span className="input-icon-left">
+              <IconSearch size={16} />
+            </span>
             <input
-              className="form-control"
+              className="form-control has-left-icon"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="e.g., Headphones or AUD-102"
+              placeholder="Search product name, description, or SKU (e.g., AUD-102)..."
             />
           </div>
-          <div>
-            <button className="btn btn-primary" onClick={loadProducts}>
-              Search Catalog
+          <button type="submit" className="btn btn-primary">
+            Search Catalog
+          </button>
+        </form>
+
+        <div className="filter-pills">
+          {CATEGORIES.map((c) => (
+            <button
+              key={c}
+              type="button"
+              className={`pill-btn ${category === c ? 'active' : ''}`}
+              onClick={() => setCategory(c)}
+            >
+              {c}
             </button>
-          </div>
+          ))}
         </div>
       </div>
 
+      {/* Active Order Cart */}
       {cart.length > 0 && (
-        <div className="card" style={{ borderColor: '#111827' }}>
+        <div className="card card-highlight animate-fade-in">
           <div className="card-header">
-            <div className="card-title">Order Cart ({cart.length} item types)</div>
-            <div style={{ fontWeight: 700, fontSize: 16 }}>Total: ${cartTotal.toFixed(2)}</div>
+            <div className="card-title">
+              <IconShoppingBag size={18} />
+              Order Cart ({cart.length} item{cart.length > 1 ? 's' : ''})
+            </div>
+            <div style={{ fontWeight: 700, fontSize: 18, color: 'var(--text-primary)' }}>
+              Total: ${cartTotal.toFixed(2)}
+            </div>
           </div>
 
-          <div className="table-wrap" style={{ marginBottom: 12 }}>
+          <div className="table-wrap" style={{ marginBottom: 14 }}>
             <table>
               <thead>
                 <tr>
@@ -158,7 +186,7 @@ export default function ProductsCatalogPage() {
                   <tr key={item.product._id}>
                     <td>
                       <strong>{item.product.name}</strong>
-                      <div className="mono" style={{ color: '#6b7280' }}>
+                      <div className="mono" style={{ color: 'var(--text-secondary)' }}>
                         {item.product.sku}
                       </div>
                     </td>
@@ -173,10 +201,12 @@ export default function ProductsCatalogPage() {
                         onChange={(e) => updateCartQty(item.product._id, Number(e.target.value))}
                       />
                     </td>
-                    <td>${(item.product.price * item.quantity).toFixed(2)}</td>
+                    <td>
+                      <strong>${(item.product.price * item.quantity).toFixed(2)}</strong>
+                    </td>
                     <td>
                       <button
-                        className="btn btn-secondary btn-sm"
+                        className="btn btn-danger btn-sm"
                         onClick={() => updateCartQty(item.product._id, 0)}
                       >
                         Remove
@@ -188,75 +218,255 @@ export default function ProductsCatalogPage() {
             </table>
           </div>
 
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-            <select
-              className="form-control"
-              style={{ maxWidth: 220 }}
-              value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value)}
-            >
-              <option value="Card">Card</option>
-              <option value="Bank Transfer">Bank Transfer</option>
-              <option value="Cash on Delivery">Cash on Delivery</option>
-            </select>
-            <button className="btn btn-primary" onClick={placeOrder}>
-              Confirm & Place Order (Deducts Stock)
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 12.5, color: 'var(--text-secondary)', fontWeight: 600 }}>
+                Payment Method:
+              </span>
+              <select
+                className="form-control"
+                style={{ width: 200 }}
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+              >
+                <option value="Card">Card</option>
+                <option value="Bank Transfer">Bank Transfer</option>
+                <option value="Cash on Delivery">Cash on Delivery</option>
+              </select>
+            </div>
+            <button className="btn btn-primary" onClick={placeOrder} disabled={placingOrder}>
+              {placingOrder ? 'Placing Order...' : 'Confirm & Place Order'}
             </button>
           </div>
         </div>
       )}
 
-      <div className="card">
-        <div className="card-header">
-          <div className="card-title">Available Products ({products.length})</div>
+      {/* Product Cards Grid */}
+      {loading ? (
+        <LoadingState message="Loading products from MongoDB..." />
+      ) : products.length === 0 ? (
+        <div className="card">
+          <EmptyState
+            icon={<IconBox size={24} />}
+            title="No Products Found"
+            description="Try adjusting your category filter or search query."
+            action={
+              <button
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setCategory('All');
+                  setSearch('');
+                }}
+              >
+                Reset Filters
+              </button>
+            }
+          />
         </div>
+      ) : (
+        <div className="products-grid">
+          {products.map((p, idx) => {
+            const outOfStock = p.stockQuantity === 0;
+            const lowStock = p.stockQuantity > 0 && p.stockQuantity <= 5;
+            return (
+              <div
+                key={p._id}
+                className="product-card"
+                style={{ animationDelay: `${Math.min(idx * 0.04, 0.3)}s` }}
+              >
+                <div>
+                  <div className="product-card-top">
+                    <span className="product-sku">{p.sku}</span>
+                    <span
+                      className={`badge ${
+                        outOfStock
+                          ? 'badge-rejected'
+                          : lowStock
+                          ? 'badge-pending'
+                          : 'badge-completed'
+                      }`}
+                    >
+                      <span className="badge-dot" />
+                      {outOfStock
+                        ? 'Out of Stock'
+                        : lowStock
+                        ? `Low Stock (${p.stockQuantity})`
+                        : `${p.stockQuantity} in Stock`}
+                    </span>
+                  </div>
 
-        {loading ? (
-          <div>Loading products from MongoDB...</div>
-        ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>SKU</th>
-                  <th>Product</th>
-                  <th>Category</th>
-                  <th>Price</th>
-                  <th>Stock</th>
-                  <th>Return Window</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {products.map((p) => (
-                  <tr key={p._id}>
-                    <td className="mono">{p.sku}</td>
-                    <td>
-                      <strong>{p.name}</strong>
-                      <div style={{ fontSize: 12, color: '#6b7280' }}>{p.description}</div>
-                    </td>
-                    <td>
-                      <span className="badge badge-neutral">{p.category}</span>
-                    </td>
-                    <td>${p.price.toFixed(2)}</td>
-                    <td>{p.stockQuantity}</td>
-                    <td>{p.isReturnable ? `${p.returnWindowDays} days` : 'Non-returnable'}</td>
-                    <td>
+                  <div className="product-name">{p.name}</div>
+                  <p className="product-desc">{p.description}</p>
+                </div>
+
+                <div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: 10,
+                      fontSize: 12,
+                      color: 'var(--text-secondary)'
+                    }}
+                  >
+                    <span className="badge badge-neutral">{p.category}</span>
+                    <span>
+                      {p.isReturnable ? `${p.returnWindowDays}-day return` : 'Non-returnable'}
+                    </span>
+                  </div>
+
+                  <div className="product-price-row">
+                    <div className="product-price">${p.price.toFixed(2)}</div>
+                    <div className="product-actions">
                       <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setSelectedProduct(p)}
+                        title="View product details"
+                      >
+                        <IconEye size={14} />
+                        Details
+                      </button>
+                      <button
+                        type="button"
                         className="btn btn-primary btn-sm"
-                        disabled={p.stockQuantity === 0}
+                        disabled={outOfStock}
                         onClick={() => addToCart(p)}
                       >
-                        {p.stockQuantity === 0 ? 'Out of Stock' : 'Add to Order'}
+                        <IconPlus size={14} />
+                        {outOfStock ? 'Sold Out' : 'Add'}
                       </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Product Details Modal */}
+      {selectedProduct && (
+        <div className="modal-backdrop" onClick={() => setSelectedProduct(null)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <span className="product-sku">{selectedProduct.sku}</span>
+                <h3 className="modal-title" style={{ marginTop: 8 }}>
+                  {selectedProduct.name}
+                </h3>
+              </div>
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={() => setSelectedProduct(null)}
+                aria-label="Close product details"
+              >
+                <IconClose size={18} />
+              </button>
+            </div>
+
+            <p style={{ color: 'var(--text-secondary)', marginBottom: 16 }}>
+              {selectedProduct.description}
+            </p>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: 10,
+                marginBottom: 18
+              }}
+            >
+              <div
+                style={{
+                  padding: 12,
+                  backgroundColor: 'var(--bg-surface)',
+                  borderRadius: 'var(--radius-sm)',
+                  border: '1px solid var(--border-color)'
+                }}
+              >
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Price</div>
+                <div style={{ fontSize: 18, fontWeight: 700 }}>${selectedProduct.price.toFixed(2)}</div>
+              </div>
+
+              <div
+                style={{
+                  padding: 12,
+                  backgroundColor: 'var(--bg-surface)',
+                  borderRadius: 'var(--radius-sm)',
+                  border: '1px solid var(--border-color)'
+                }}
+              >
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Availability</div>
+                <div style={{ fontSize: 15, fontWeight: 600 }}>
+                  {selectedProduct.stockQuantity} unit(s) available
+                </div>
+              </div>
+
+              <div
+                style={{
+                  padding: 12,
+                  backgroundColor: 'var(--bg-surface)',
+                  borderRadius: 'var(--radius-sm)',
+                  border: '1px solid var(--border-color)'
+                }}
+              >
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Category</div>
+                <div style={{ fontSize: 14, fontWeight: 600 }}>{selectedProduct.category}</div>
+              </div>
+
+              <div
+                style={{
+                  padding: 12,
+                  backgroundColor: 'var(--bg-surface)',
+                  borderRadius: 'var(--radius-sm)',
+                  border: '1px solid var(--border-color)'
+                }}
+              >
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Return Policy</div>
+                <div style={{ fontSize: 14, fontWeight: 600 }}>
+                  {selectedProduct.isReturnable
+                    ? `${selectedProduct.returnWindowDays} Days Returnable`
+                    : 'Non-returnable'}
+                </div>
+              </div>
+            </div>
+
+            {selectedProduct.specs && Object.keys(selectedProduct.specs).length > 0 && (
+              <div style={{ marginBottom: 18 }}>
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8 }}>
+                  Specifications
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {Object.entries(selectedProduct.specs).map(([k, v]) => (
+                    <span key={k} className="badge badge-neutral">
+                      {k}: {String(v)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button className="btn btn-secondary" onClick={() => setSelectedProduct(null)}>
+                Close
+              </button>
+              <button
+                className="btn btn-primary"
+                disabled={selectedProduct.stockQuantity === 0}
+                onClick={() => {
+                  addToCart(selectedProduct);
+                  setSelectedProduct(null);
+                }}
+              >
+                <IconPlus size={15} />
+                {selectedProduct.stockQuantity === 0 ? 'Out of Stock' : 'Add to Order'}
+              </button>
+            </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </Layout>
   );
 }

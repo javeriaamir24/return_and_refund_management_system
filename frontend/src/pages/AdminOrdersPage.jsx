@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout';
 import StatusBadge from '../components/StatusBadge';
+import EmptyState from '../components/EmptyState';
+import LoadingState from '../components/LoadingState';
 import { api } from '../services/api';
+import { IconSearch, IconShoppingBag } from '../components/Icons';
 
 const ORDER_STATUSES = [
   'Placed',
@@ -17,6 +20,7 @@ const ORDER_STATUSES = [
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState([]);
   const [statusFilter, setStatusFilter] = useState('All');
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState(null);
 
@@ -25,7 +29,7 @@ export default function AdminOrdersPage() {
     try {
       const q = statusFilter !== 'All' ? `?status=${encodeURIComponent(statusFilter)}` : '';
       const res = await api.getOrders(q);
-      setOrders(res.orders);
+      setOrders(res.orders || []);
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     } finally {
@@ -48,34 +52,72 @@ export default function AdminOrdersPage() {
     }
   };
 
+  const filteredOrders = orders.filter((o) => {
+    const term = search.trim().toLowerCase();
+    if (!term) return true;
+    return (
+      o.orderNumber?.toLowerCase().includes(term) ||
+      o.customerId?.name?.toLowerCase().includes(term) ||
+      o.customerId?.email?.toLowerCase().includes(term)
+    );
+  });
+
   return (
-    <Layout title="All Orders">
+    <Layout title="All Orders" subtitle="Monitor customer orders and manage fulfillment statuses">
       {feedback && (
         <div className={`alert ${feedback.type === 'error' ? 'alert-error' : 'alert-success'}`}>
-          {feedback.text}
+          <span>{feedback.text}</span>
         </div>
       )}
 
       <div className="card">
         <div className="card-header">
-          <div className="card-title">Orders ({orders.length})</div>
-          <select
-            className="form-control"
-            style={{ maxWidth: 210 }}
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+          <div className="input-wrapper" style={{ flex: 1, minWidth: 220, maxWidth: 420 }}>
+            <span className="input-icon-left"><IconSearch size={16} /></span>
+            <input
+              className="form-control has-left-icon"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by Order # or customer name/email..."
+            />
+          </div>
+          <span className="badge badge-neutral">{filteredOrders.length} Order(s)</span>
+        </div>
+
+        <div className="filter-pills">
+          <button
+            type="button"
+            className={`pill-btn ${statusFilter === 'All' ? 'active' : ''}`}
+            onClick={() => setStatusFilter('All')}
           >
-            <option value="All">All Order Statuses</option>
-            {ORDER_STATUSES.map((st) => (
-              <option key={st} value={st}>
-                {st}
-              </option>
-            ))}
-          </select>
+            All
+          </button>
+          {ORDER_STATUSES.map((st) => (
+            <button
+              key={st}
+              type="button"
+              className={`pill-btn ${statusFilter === st ? 'active' : ''}`}
+              onClick={() => setStatusFilter(st)}
+            >
+              {st}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <div className="card-title">Orders ({filteredOrders.length})</div>
         </div>
 
         {loading ? (
-          <div>Loading orders...</div>
+          <LoadingState message="Loading orders..." />
+        ) : filteredOrders.length === 0 ? (
+          <EmptyState
+            icon={<IconShoppingBag size={24} />}
+            title="No Orders Found"
+            description="Try selecting a different status filter or clearing the search."
+          />
         ) : (
           <div className="table-wrap">
             <table>
@@ -91,22 +133,27 @@ export default function AdminOrdersPage() {
                 </tr>
               </thead>
               <tbody>
-                {orders.map((o) => (
+                {filteredOrders.map((o) => (
                   <tr key={o._id}>
-                    <td className="mono">{o.orderNumber}</td>
+                    <td className="mono" style={{ fontWeight: 600 }}>{o.orderNumber}</td>
                     <td>
                       <strong>{o.customerId?.name}</strong>
-                      <div style={{ fontSize: 11, color: '#6b7280' }}>{o.customerId?.email}</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                        {o.customerId?.email}
+                      </div>
                     </td>
                     <td>
                       {o.items.map((item, idx) => (
-                        <div key={idx} style={{ fontSize: 12 }}>
-                          {item.productName} &times; {item.quantity} (${item.lineTotal.toFixed(2)})
+                        <div key={idx} style={{ fontSize: 12.5 }}>
+                          {item.productName} &times; {item.quantity}{' '}
+                          <span style={{ color: 'var(--text-secondary)' }}>
+                            (${item.lineTotal.toFixed(2)})
+                          </span>
                         </div>
                       ))}
                     </td>
                     <td>
-                      <strong>${o.totalAmount.toFixed(2)}</strong>
+                      <strong style={{ fontSize: 14 }}>${o.totalAmount.toFixed(2)}</strong>
                     </td>
                     <td>{new Date(o.orderDate).toLocaleDateString()}</td>
                     <td>
@@ -115,6 +162,7 @@ export default function AdminOrdersPage() {
                     <td>
                       <select
                         className="form-control"
+                        style={{ minWidth: 165 }}
                         value={o.status}
                         onChange={(e) => handleStatusChange(o._id, e.target.value)}
                       >

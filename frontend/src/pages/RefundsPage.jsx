@@ -1,22 +1,31 @@
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout';
 import StatusBadge from '../components/StatusBadge';
+import TrackingStepper from '../components/TrackingStepper';
+import EmptyState from '../components/EmptyState';
+import LoadingState from '../components/LoadingState';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import { IconCheck, IconClock, IconRefund, IconSearch } from '../components/Icons';
+
+const REFUND_STATUSES = ['All', 'Initiated', 'Processing', 'Completed', 'Failed'];
 
 export default function RefundsPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
 
   const [refunds, setRefunds] = useState([]);
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState(null);
 
   const loadRefunds = async () => {
     setLoading(true);
     try {
-      const res = await api.getRefunds();
-      setRefunds(res.refunds);
+      const q = isAdmin && statusFilter !== 'All' ? `?status=${statusFilter}` : '';
+      const res = await api.getRefunds(q);
+      setRefunds(res.refunds || []);
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     } finally {
@@ -26,7 +35,7 @@ export default function RefundsPage() {
 
   useEffect(() => {
     loadRefunds();
-  }, []);
+  }, [statusFilter]);
 
   const changeRefundStatus = async (refundId, status) => {
     setFeedback(null);
@@ -39,23 +48,112 @@ export default function RefundsPage() {
     }
   };
 
+  const filteredRefunds = refunds.filter((r) => {
+    const matchesStatus = isAdmin || statusFilter === 'All' || r.status === statusFilter;
+    const term = search.trim().toLowerCase();
+    const matchesSearch =
+      !term ||
+      r.refundNumber?.toLowerCase().includes(term) ||
+      r.returnRequestId?.returnNumber?.toLowerCase().includes(term) ||
+      r.orderId?.orderNumber?.toLowerCase().includes(term) ||
+      r.customerId?.name?.toLowerCase().includes(term) ||
+      r.transactionReference?.toLowerCase().includes(term);
+    return matchesStatus && matchesSearch;
+  });
+
+  const completedTotal = refunds
+    .filter((r) => r.status === 'Completed')
+    .reduce((sum, r) => sum + (r.amount || 0), 0);
+  const inProgressCount = refunds.filter((r) => ['Initiated', 'Processing'].includes(r.status)).length;
+  const completedCount = refunds.filter((r) => r.status === 'Completed').length;
+
   return (
-    <Layout title={isAdmin ? 'Refunds Management' : 'My Refunds'}>
+    <Layout
+      title={isAdmin ? 'Refunds Management' : 'Refund Tracking'}
+      subtitle={
+        isAdmin
+          ? 'Monitor refund payouts, transaction references, and update statuses'
+          : 'Track your refund payout status and transaction references'
+      }
+    >
       {feedback && (
         <div className={`alert ${feedback.type === 'error' ? 'alert-error' : 'alert-success'}`}>
-          {feedback.text}
+          <span>{feedback.text}</span>
         </div>
       )}
 
+      {/* Summary KPIs */}
+      <div className="kpi-grid">
+        <div className="kpi-card stagger-1">
+          <div className="kpi-top">
+            <span className="kpi-label">Total Refunds</span>
+            <span className="kpi-icon"><IconRefund size={17} /></span>
+          </div>
+          <div className="kpi-value">{refunds.length}</div>
+          <div className="kpi-sub">Total refund records</div>
+        </div>
+
+        <div className="kpi-card stagger-2">
+          <div className="kpi-top">
+            <span className="kpi-label">Completed Payouts</span>
+            <span className="kpi-icon"><IconCheck size={17} /></span>
+          </div>
+          <div className="kpi-value">${completedTotal.toFixed(2)}</div>
+          <div className="kpi-sub">{completedCount} completed refund(s)</div>
+        </div>
+
+        <div className="kpi-card stagger-3">
+          <div className="kpi-top">
+            <span className="kpi-label">In Progress</span>
+            <span className="kpi-icon"><IconClock size={17} /></span>
+          </div>
+          <div className="kpi-value">{inProgressCount}</div>
+          <div className="kpi-sub">Initiated or processing</div>
+        </div>
+      </div>
+
+      {/* Search & Status Filter */}
       <div className="card">
         <div className="card-header">
-          <div className="card-title">Refund Records ({refunds.length})</div>
+          <div className="input-wrapper" style={{ flex: 1, minWidth: 220, maxWidth: 440 }}>
+            <span className="input-icon-left"><IconSearch size={16} /></span>
+            <input
+              className="form-control has-left-icon"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search Refund #, Return #, Order #, or TXN Ref..."
+            />
+          </div>
+          <span className="badge badge-neutral">{filteredRefunds.length} Record(s)</span>
+        </div>
+
+        <div className="filter-pills">
+          {REFUND_STATUSES.map((st) => (
+            <button
+              key={st}
+              type="button"
+              className={`pill-btn ${statusFilter === st ? 'active' : ''}`}
+              onClick={() => setStatusFilter(st)}
+            >
+              {st}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <div className="card-title">Refund Records ({filteredRefunds.length})</div>
         </div>
 
         {loading ? (
-          <div>Loading refunds...</div>
-        ) : refunds.length === 0 ? (
-          <div style={{ color: '#6b7280' }}>No refunds recorded yet.</div>
+          <LoadingState message="Loading refund records..." />
+        ) : filteredRefunds.length === 0 ? (
+          <EmptyState
+            icon={<IconRefund size={24} />}
+            title="No Refunds Found"
+            description="Refund records will appear here once approved return requests are processed."
+          />
         ) : (
           <div className="table-wrap">
             <table>
@@ -68,39 +166,45 @@ export default function RefundsPage() {
                   <th>Amount</th>
                   <th>Transaction Ref</th>
                   <th>Processed At</th>
-                  <th>Status</th>
+                  <th>Tracking &amp; Status</th>
                   {isAdmin && <th>Update Status</th>}
                 </tr>
               </thead>
               <tbody>
-                {refunds.map((r) => (
+                {filteredRefunds.map((r) => (
                   <tr key={r._id}>
-                    <td className="mono">{r.refundNumber}</td>
+                    <td className="mono" style={{ fontWeight: 600 }}>{r.refundNumber}</td>
                     {isAdmin && (
                       <td>
                         <strong>{r.customerId?.name}</strong>
-                        <div style={{ fontSize: 11, color: '#6b7280' }}>{r.customerId?.email}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                          {r.customerId?.email}
+                        </div>
                       </td>
                     )}
                     <td>
                       <div className="mono">{r.returnRequestId?.returnNumber}</div>
-                      <div className="mono" style={{ color: '#6b7280' }}>
+                      <div className="mono" style={{ color: 'var(--text-secondary)', fontSize: 11.5 }}>
                         {r.orderId?.orderNumber}
                       </div>
                     </td>
                     <td>{r.refundMethod}</td>
                     <td>
-                      <strong>${r.amount.toFixed(2)}</strong>
+                      <strong style={{ fontSize: 14 }}>${r.amount.toFixed(2)}</strong>
                     </td>
                     <td className="mono">{r.transactionReference || '-'}</td>
                     <td>{new Date(r.processedAt).toLocaleDateString()}</td>
-                    <td>
-                      <StatusBadge status={r.status} />
+                    <td style={{ minWidth: 210 }}>
+                      <div style={{ marginBottom: 8 }}>
+                        <StatusBadge status={r.status} />
+                      </div>
+                      <TrackingStepper type="refund" status={r.status} />
                     </td>
                     {isAdmin && (
                       <td>
                         <select
                           className="form-control"
+                          style={{ minWidth: 135 }}
                           value={r.status}
                           onChange={(e) => changeRefundStatus(r._id, e.target.value)}
                         >
