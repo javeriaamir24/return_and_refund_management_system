@@ -8,7 +8,106 @@ const TABS = [
   { id: 'views', label: '3. Views & $jsonSchema' },
   { id: 'fileorg', label: '4. File Organization Sim' },
   { id: 'concurrency', label: '5. Concurrency & Recovery' },
-  { id: 'concepts', label: '6. SQL, Distributed & Emerging' }
+  { id: 'concepts', label: '6. SQL, Distributed & Emerging' },
+  { id: 'playground', label: '7. MongoDB Query Console' }
+];
+
+const PLAYGROUND_PRESETS = [
+  {
+    label: 'All Products (Price Desc)',
+    collection: 'products',
+    operation: 'find',
+    query: '{}',
+    sort: '{"price": -1}',
+    limit: 10
+  },
+  {
+    label: 'Pending Return Requests',
+    collection: 'returnRequests',
+    operation: 'find',
+    query: '{"status": "Pending"}',
+    sort: '{"createdAt": -1}',
+    limit: 10
+  },
+  {
+    label: 'Top Returned Products ($lookup)',
+    collection: 'returnRequests',
+    operation: 'aggregate',
+    query: JSON.stringify(
+      [
+        {
+          $group: {
+            _id: '$productId',
+            returnCount: { $sum: 1 },
+            totalUnits: { $sum: '$quantity' },
+            totalRefund: { $sum: '$requestedRefundAmount' }
+          }
+        },
+        { $sort: { returnCount: -1 } },
+        {
+          $lookup: {
+            from: 'products',
+            localField: '_id',
+            foreignField: '_id',
+            as: 'product'
+          }
+        },
+        { $unwind: '$product' },
+        {
+          $project: {
+            _id: 0,
+            sku: '$product.sku',
+            name: '$product.name',
+            returnCount: 1,
+            totalUnits: 1,
+            totalRefund: 1
+          }
+        }
+      ],
+      null,
+      2
+    ),
+    sort: '{}',
+    limit: 20
+  },
+  {
+    label: 'Total Sales ($match + $group)',
+    collection: 'orders',
+    operation: 'aggregate',
+    query: JSON.stringify(
+      [
+        { $match: { status: { $ne: 'Cancelled' } } },
+        {
+          $group: {
+            _id: null,
+            totalOrders: { $sum: 1 },
+            totalSalesAmount: { $sum: '$totalAmount' },
+            avgOrderValue: { $avg: '$totalAmount' }
+          }
+        }
+      ],
+      null,
+      2
+    ),
+    sort: '{}',
+    limit: 20
+  },
+  {
+    label: 'Refund Ledger View',
+    collection: 'vw_refund_ledger',
+    operation: 'find',
+    query: '{}',
+    sort: '{"processedAt": -1}',
+    limit: 10
+  },
+  {
+    label: 'Inventory Audit Logs',
+    collection: 'inventoryLogs',
+    operation: 'find',
+    query: '{}',
+    sort: '{"createdAt": -1}',
+    limit: 10
+  }
 ];
 
 export default function AdbmsLabPage() {
@@ -22,6 +121,13 @@ export default function AdbmsLabPage() {
   const [fileOrgData, setFileOrgData] = useState(null);
   const [ariesStep, setAriesStep] = useState(0);
   const [concurrencyMode, setConcurrencyMode] = useState('2PL_DEADLOCK');
+  const [pgCollection, setPgCollection] = useState('products');
+  const [pgOperation, setPgOperation] = useState('find');
+  const [pgQuery, setPgQuery] = useState('{}');
+  const [pgSort, setPgSort] = useState('{"price": -1}');
+  const [pgLimit, setPgLimit] = useState(10);
+  const [pgResult, setPgResult] = useState(null);
+  const [pgLoading, setPgLoading] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -81,6 +187,45 @@ export default function AdbmsLabPage() {
       setError(err.message);
     }
   };
+
+  const applyPreset = (preset) => {
+    setError('');
+    setPgCollection(preset.collection);
+    setPgOperation(preset.operation);
+    setPgQuery(preset.query);
+    setPgSort(preset.sort);
+    setPgLimit(preset.limit);
+  };
+
+  const handleRunPlayground = async (e) => {
+    e.preventDefault();
+    setError('');
+    setPgLoading(true);
+    try {
+      const res = await api.runQueryPlayground({
+        collection: pgCollection,
+        operation: pgOperation,
+        query: pgQuery,
+        sort: pgSort,
+        limit: Number(pgLimit) || 20
+      });
+      setPgResult(res);
+    } catch (err) {
+      setError(err.message);
+      setPgResult(null);
+    } finally {
+      setPgLoading(false);
+    }
+  };
+
+  const mongoshPreview =
+    pgOperation === 'aggregate'
+      ? `db.${pgCollection}.aggregate(${pgQuery.trim() || '[]'})`
+      : pgOperation === 'countDocuments'
+      ? `db.${pgCollection}.countDocuments(${pgQuery.trim() || '{}'})`
+      : pgOperation === 'explain'
+      ? `db.${pgCollection}.find(${pgQuery.trim() || '{}'}).sort(${pgSort.trim() || '{}'}).explain("executionStats")`
+      : `db.${pgCollection}.find(${pgQuery.trim() || '{}'}).sort(${pgSort.trim() || '{}'}).limit(${pgLimit})`;
 
   const ariesSteps = [
     {
@@ -500,6 +645,153 @@ export default function AdbmsLabPage() {
               </li>
             </ul>
           </div>
+        </div>
+      )}
+      {/* TAB 7: MONGODB QUERY CONSOLE (ONECOMPILER-STYLE PLAYGROUND) */}
+      {activeTab === 'playground' && (
+        <div>
+          <div className="card">
+            <div className="card-header">
+              <div>
+                <div className="card-title">Live MongoDB Query Console (OneCompiler-Style Runner)</div>
+                <div className="card-subtitle">
+                  Run read-only <code>find()</code>, <code>aggregate()</code>,{' '}
+                  <code>countDocuments()</code>, and <code>explain()</code> queries directly on{' '}
+                  <code>return_refund_db</code>
+                </div>
+              </div>
+              <span className="badge badge-dark">Read-Only Sandbox</span>
+            </div>
+
+            <div style={{ marginBottom: 14 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8 }}>
+                Quick Query Presets:
+              </div>
+              <div className="filter-pills">
+                {PLAYGROUND_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    className="pill-btn"
+                    onClick={() => applyPreset(preset)}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <form onSubmit={handleRunPlayground}>
+              <div className="form-grid" style={{ marginBottom: 12 }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Collection or View</label>
+                  <select
+                    className="form-control"
+                    value={pgCollection}
+                    onChange={(e) => setPgCollection(e.target.value)}
+                  >
+                    <option value="products">products</option>
+                    <option value="orders">orders</option>
+                    <option value="returnRequests">returnRequests</option>
+                    <option value="refunds">refunds</option>
+                    <option value="users">users</option>
+                    <option value="inventoryLogs">inventoryLogs</option>
+                    <option value="vw_customer_return_summary">vw_customer_return_summary (View)</option>
+                    <option value="vw_product_return_analytics">vw_product_return_analytics (View)</option>
+                    <option value="vw_refund_ledger">vw_refund_ledger (View)</option>
+                  </select>
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Operation</label>
+                  <select
+                    className="form-control"
+                    value={pgOperation}
+                    onChange={(e) => setPgOperation(e.target.value)}
+                  >
+                    <option value="find">find() — Filter &amp; Sort</option>
+                    <option value="aggregate">aggregate() — Pipeline</option>
+                    <option value="countDocuments">countDocuments() — Count</option>
+                    <option value="explain">explain(&quot;executionStats&quot;)</option>
+                  </select>
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Limit (for find)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    className="form-control"
+                    value={pgLimit}
+                    onChange={(e) => setPgLimit(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="grid-2" style={{ marginBottom: 14 }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>
+                    {pgOperation === 'aggregate'
+                      ? 'Aggregation Pipeline (JSON Array)'
+                      : 'Query Filter (JSON Object)'}
+                  </label>
+                  <textarea
+                    className="form-control mono"
+                    rows={7}
+                    value={pgQuery}
+                    onChange={(e) => setPgQuery(e.target.value)}
+                    placeholder={
+                      pgOperation === 'aggregate'
+                        ? '[{"$match": {"status": "Pending"}}]'
+                        : '{"category": "Audio"}'
+                    }
+                  />
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Sort Spec (JSON Object) &amp; mongosh Equivalent</label>
+                  <input
+                    className="form-control mono"
+                    style={{ marginBottom: 10 }}
+                    value={pgSort}
+                    onChange={(e) => setPgSort(e.target.value)}
+                    placeholder='{"createdAt": -1}'
+                    disabled={pgOperation === 'aggregate' || pgOperation === 'countDocuments'}
+                  />
+                  <div className="code-box" style={{ minHeight: 112 }}>
+                    {mongoshPreview}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  Tip: A standalone OneCompiler script is also saved at{' '}
+                  <code>database/scripts/onecompiler_mongodb.js</code>.
+                </span>
+                <button type="submit" className="btn btn-primary" disabled={pgLoading}>
+                  {pgLoading ? 'Executing...' : 'Run Query'}
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {pgResult && (
+            <div className="card card-highlight animate-fade-in">
+              <div className="card-header">
+                <div className="card-title">
+                  Query Output ({pgResult.resultCount} document{pgResult.resultCount === 1 ? '' : 's'})
+                </div>
+                <span className="badge badge-completed">
+                  Executed in {pgResult.durationMs} ms
+                </span>
+              </div>
+              <div className="code-box" style={{ maxHeight: 440, overflowY: 'auto' }}>
+                {JSON.stringify(pgResult.output, null, 2)}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </Layout>

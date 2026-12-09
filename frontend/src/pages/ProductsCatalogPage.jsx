@@ -93,7 +93,7 @@ export default function ProductsCatalogPage() {
       setCart([]);
       setMessage({
         type: 'success',
-        text: `Order ${res.order.orderNumber} placed successfully! (${res.transactionMeta?.mode || 'Recorded'})`
+        text: `Order ${res.order.orderNumber} placed successfully!`
       });
       loadProducts();
     } catch (err) {
@@ -243,7 +243,7 @@ export default function ProductsCatalogPage() {
 
       {/* Product Cards Grid */}
       {loading ? (
-        <LoadingState message="Loading products from MongoDB..." />
+        <LoadingState message="Loading products..." />
       ) : products.length === 0 ? (
         <div className="card">
           <EmptyState

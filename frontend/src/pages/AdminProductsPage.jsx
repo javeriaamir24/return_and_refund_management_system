@@ -71,7 +71,7 @@ export default function AdminProductsPage() {
         returnWindowDays: 30,
         brand: ''
       });
-      setFeedback({ type: 'success', text: 'Product created and INITIAL_STOCK logged.' });
+      setFeedback({ type: 'success', text: 'Product added to catalog successfully.' });
       loadData();
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
@@ -236,7 +236,7 @@ export default function AdminProductsPage() {
           <div>
             <div className="card-title">Inventory Audit Logs</div>
             <div className="card-subtitle">
-              Live entries from the <code>inventoryLogs</code> collection
+              History of stock additions, order deductions, and return restocks
             </div>
           </div>
         </div>
@@ -295,7 +295,7 @@ export default function AdminProductsPage() {
               <div>
                 <h3 className="modal-title">Add New Product</h3>
                 <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                  Creates product and records INITIAL_STOCK audit log
+                  Add a new SKU to the store catalog and set initial stock
                 </div>
               </div>
               <button className="btn btn-ghost btn-sm" onClick={() => setShowCreate(false)}>

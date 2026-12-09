@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { IconEye, IconEyeOff, IconReturn, IconShield, IconUser } from '../components/Icons';
+import { IconEye, IconEyeOff, IconReturn } from '../components/Icons';
 
 export default function LoginPage() {
   const { login, register } = useAuth();
@@ -24,16 +24,6 @@ export default function LoginPage() {
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
     if (error) setError('');
-  };
-
-  const fillDemo = (role) => {
-    setMode('login');
-    setError('');
-    if (role === 'admin') {
-      setForm((prev) => ({ ...prev, email: 'admin@returnsystem.com', password: 'admin123' }));
-    } else {
-      setForm((prev) => ({ ...prev, email: 'ayesha@student.edu.pk', password: 'customer123' }));
-    }
   };
 
   const validateForm = () => {
@@ -102,7 +92,7 @@ export default function LoginPage() {
               Return &amp; Refund Portal
             </h1>
             <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-              E-Commerce Operations &bull; MERN + MongoDB
+              Sign in to manage orders, returns &amp; refunds
             </p>
           </div>
         </div>
@@ -233,30 +223,6 @@ export default function LoginPage() {
               : 'Create Customer Account'}
           </button>
         </form>
-
-        <div className="auth-demo-box">
-          <div style={{ fontWeight: 600, marginBottom: 10, color: 'var(--text-primary)' }}>
-            Quick Demo Access:
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => fillDemo('customer')}
-            >
-              <IconUser size={14} />
-              Customer Demo
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => fillDemo('admin')}
-            >
-              <IconShield size={14} />
-              Admin Demo
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   );

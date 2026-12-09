@@ -51,7 +51,7 @@ export default function ReturnRequestsPage() {
       });
       setFeedback({
         type: 'success',
-        text: `Approved ${ret.returnNumber}. Mode: ${res.transactionMeta?.mode || 'Completed'}`
+        text: `Return request ${ret.returnNumber} has been approved.`
       });
       setDetailTarget(null);
       loadReturns();
@@ -91,9 +91,7 @@ export default function ReturnRequestsPage() {
       });
       setFeedback({
         type: 'success',
-        text: `Refund ${res.refund.refundNumber} ($${res.refund.amount.toFixed(
-          2
-        )}) processed! Mode: ${res.transactionMeta?.mode || 'Completed'}`
+        text: `Refund ${res.refund.refundNumber} ($${res.refund.amount.toFixed(2)}) processed successfully.`
       });
       setRefundTarget(null);
       setDetailTarget(null);
@@ -509,7 +507,7 @@ export default function ReturnRequestsPage() {
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary">
-                  Execute Refund (ACID Transaction)
+                  Confirm &amp; Issue Refund
                 </button>
               </div>
             </form>

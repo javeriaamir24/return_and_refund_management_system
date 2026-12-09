@@ -36,8 +36,11 @@ export default function Layout({ title, subtitle, children }) {
     { to: '/admin/refunds', label: 'Refund Management', icon: <IconRefund size={17} /> },
     { to: '/admin/orders', label: 'All Orders', icon: <IconShoppingBag size={17} /> },
     { to: '/admin/products', label: 'Products & Inventory', icon: <IconBox size={17} /> },
-    { to: '/admin/customers', label: 'Customers Directory', icon: <IconUsers size={17} /> },
-    { to: '/admin/adbms-lab', label: 'ADBMS Concepts Lab', icon: <IconDatabase size={17} /> }
+    { to: '/admin/customers', label: 'Customers Directory', icon: <IconUsers size={17} /> }
+  ];
+
+  const diagnosticLinks = [
+    { to: '/admin/adbms-lab', label: 'Database & System Lab', icon: <IconDatabase size={17} /> }
   ];
 
   const links = isAdmin ? adminLinks : customerLinks;
@@ -62,14 +65,14 @@ export default function Layout({ title, subtitle, children }) {
             <IconReturn size={19} />
           </div>
           <div>
-            <h1>Return &amp; Refund MS</h1>
+            <h1>Return &amp; Refund</h1>
             <span>Commerce Operations</span>
           </div>
         </div>
 
         <nav className="sidebar-nav">
           <div className="nav-section-label">
-            {isAdmin ? 'Admin Console' : 'Customer Portal'}
+            {isAdmin ? 'Store Management' : 'Customer Portal'}
           </div>
           {links.map((link) => (
             <NavLink
@@ -82,6 +85,25 @@ export default function Layout({ title, subtitle, children }) {
               <span>{link.label}</span>
             </NavLink>
           ))}
+
+          {isAdmin && (
+            <>
+              <div className="nav-section-label" style={{ marginTop: 10 }}>
+                Diagnostics
+              </div>
+              {diagnosticLinks.map((link) => (
+                <NavLink
+                  key={link.to}
+                  to={link.to}
+                  onClick={() => setSidebarOpen(false)}
+                  className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+                >
+                  {link.icon}
+                  <span>{link.label}</span>
+                </NavLink>
+              ))}
+            </>
+          )}
         </nav>
 
         <div className="sidebar-footer">
@@ -120,13 +142,9 @@ export default function Layout({ title, subtitle, children }) {
           </div>
 
           <div className="topbar-meta">
-            <span className="badge badge-neutral badge-hide-sm">
-              <IconDatabase size={12} />
-              return_refund_db
-            </span>
             <span className="badge badge-dark">
               <IconShield size={12} />
-              {isAdmin ? 'Admin' : 'Customer'}
+              {isAdmin ? 'Administrator' : 'Customer Account'}
             </span>
           </div>
         </header>

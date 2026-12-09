@@ -30,15 +30,15 @@ export default function AdminDashboardPage() {
 
   if (loading) {
     return (
-      <Layout title="Admin Dashboard &amp; Reports" subtitle="Live MongoDB aggregation analytics">
-        <LoadingState message="Loading live MongoDB aggregation statistics..." />
+      <Layout title="Admin Dashboard &amp; Reports" subtitle="Store performance, returns &amp; refund analytics">
+        <LoadingState message="Loading dashboard analytics..." />
       </Layout>
     );
   }
 
   if (error) {
     return (
-      <Layout title="Admin Dashboard &amp; Reports" subtitle="Live MongoDB aggregation analytics">
+      <Layout title="Admin Dashboard &amp; Reports" subtitle="Store performance, returns &amp; refund analytics">
         <div className="alert alert-error">{error}</div>
       </Layout>
     );
@@ -46,7 +46,6 @@ export default function AdminDashboardPage() {
 
   const s = data.summary;
   const p = data.pipelines;
-  const topology = data.topology;
   const totalReturnRequests =
     (s.pendingReturns || 0) +
     (s.approvedReturns || 0) +
@@ -58,25 +57,6 @@ export default function AdminDashboardPage() {
       title="Admin Dashboard &amp; Reports"
       subtitle="Real-time e-commerce operations, returns, and refund analytics"
     >
-      {!topology?.isReplicaSet && (
-        <div className="alert alert-warn">
-          <div>
-            <strong>MongoDB Topology Notice:</strong> Connected in <code>standalone</code> mode on{' '}
-            <code>{topology?.host}:{topology?.port}</code>. Aggregation, indexing, and views are active.
-            To enable multi-document ACID transactions, configure single-node replica set{' '}
-            <code>rs0</code>.
-          </div>
-        </div>
-      )}
-
-      {topology?.isReplicaSet && (
-        <div className="alert alert-success">
-          <div>
-            <strong>MongoDB Replica Set Active:</strong> <code>{topology.setName}</code> &bull;
-            Multi-document ACID transactions enabled.
-          </div>
-        </div>
-      )}
 
       {/* Key Statistics Grid */}
       <div className="kpi-grid">
@@ -161,7 +141,7 @@ export default function AdminDashboardPage() {
       <div className="grid-2">
         <VerticalBarChart
           title="Monthly Returns"
-          subtitle="Aggregation: $group by year & month on returnRequests"
+          subtitle="Monthly volume of submitted customer return requests"
           data={p.monthlyReturns}
           labelKey="period"
           valueKey="count"
@@ -169,7 +149,7 @@ export default function AdminDashboardPage() {
 
         <VerticalBarChart
           title="Monthly Refunds ($)"
-          subtitle="Aggregation: $group by processedAt year & month on refunds"
+          subtitle="Total refund payouts processed per month"
           data={p.monthlyRefunds}
           labelKey="period"
           valueKey="totalAmount"
@@ -180,7 +160,7 @@ export default function AdminDashboardPage() {
       <div className="grid-2">
         <HorizontalBarList
           title="Return Reasons Distribution"
-          subtitle="Aggregation: $group by reason"
+          subtitle="Breakdown of return requests by customer reason"
           data={p.returnReasons}
           labelKey="reason"
           valueKey="count"
@@ -188,7 +168,7 @@ export default function AdminDashboardPage() {
 
         <HorizontalBarList
           title="Most Frequently Returned Products"
-          subtitle="Aggregation: $group by productId + $lookup products"
+          subtitle="Products with the highest return frequency"
           data={p.topReturnedProducts}
           labelKey="productName"
           secondaryKey="sku"
@@ -196,12 +176,12 @@ export default function AdminDashboardPage() {
         />
       </div>
 
-      {/* Aggregation Breakdown Table */}
+      {/* Status Summary Table */}
       <div className="card">
         <div className="card-header">
           <div>
-            <div className="card-title">Return Requests Grouped by Status</div>
-            <div className="card-subtitle">Live MongoDB Aggregation Pipeline breakdown</div>
+            <div className="card-title">Return Requests by Status</div>
+            <div className="card-subtitle">Summary of return counts and requested refund totals</div>
           </div>
         </div>
         <div className="table-wrap">

@@ -6,7 +6,8 @@ const {
   runTransactionDemo,
   queryMongoViews,
   testSchemaValidation,
-  getFileOrganizationSim
+  getFileOrganizationSim,
+  runQueryPlayground
 } = require('../controllers/adbmsController');
 const { protect, authorizeRoles } = require('../middleware/authMiddleware');
 
@@ -16,5 +17,6 @@ router.post('/transaction-demo', protect, authorizeRoles('admin'), runTransactio
 router.get('/views', protect, authorizeRoles('admin'), queryMongoViews);
 router.post('/schema-validation-test', protect, authorizeRoles('admin'), testSchemaValidation);
 router.get('/file-organization-sim', protect, authorizeRoles('admin'), getFileOrganizationSim);
+router.post('/query-playground', protect, authorizeRoles('admin'), runQueryPlayground);
 
 module.exports = router;

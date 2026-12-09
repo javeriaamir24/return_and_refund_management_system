@@ -95,7 +95,7 @@ export default function AdminCustomersPage() {
                   <th>Name</th>
                   <th>Email</th>
                   <th>Phone</th>
-                  <th>Address (Embedded Doc)</th>
+                  <th>Shipping Address</th>
                   <th>Orders</th>
                   <th>Returns</th>
                   <th>Total Spent</th>

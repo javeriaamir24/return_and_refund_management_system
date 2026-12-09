@@ -19,7 +19,7 @@ export function VerticalBarChart({ title, subtitle, data, labelKey, valueKey, fo
       {!data || data.length === 0 ? (
         <EmptyState
           title="No Chart Data Yet"
-          description="MongoDB aggregation records will appear here once transactions exist."
+          description="Analytics will appear here once order and return activity is recorded."
         />
       ) : (
         <div
@@ -105,8 +105,8 @@ export function HorizontalBarList({ title, subtitle, data, labelKey, valueKey, s
 
       {!data || data.length === 0 ? (
         <EmptyState
-          title="No Aggregation Data"
-          description="Records will populate automatically as returns are processed."
+          title="No Data Available Yet"
+          description="Breakdown metrics will populate automatically as returns are processed."
         />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>

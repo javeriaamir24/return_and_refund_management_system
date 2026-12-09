@@ -72,5 +72,7 @@ export const api = {
   getMongoViews: () => request('/adbms/views'),
   testSchemaValidation: () =>
     request('/adbms/schema-validation-test', { method: 'POST', body: JSON.stringify({}) }),
-  getFileOrganizationSim: () => request('/adbms/file-organization-sim')
+  getFileOrganizationSim: () => request('/adbms/file-organization-sim'),
+  runQueryPlayground: (payload) =>
+    request('/adbms/query-playground', { method: 'POST', body: JSON.stringify(payload) })
 };

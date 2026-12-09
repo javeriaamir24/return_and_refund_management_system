@@ -353,11 +353,138 @@ const getFileOrganizationSim = async (req, res, next) => {
   }
 };
 
+/**
+ * POST /api/adbms/query-playground (Admin)
+ * Safe, read-only MongoDB query console (similar to OneCompiler / mongosh)
+ * allowing admins to run find, aggregate, countDocuments, or explain on whitelisted collections.
+ */
+const ALLOWED_PLAYGROUND_COLLECTIONS = [
+  'users',
+  'products',
+  'orders',
+  'returnRequests',
+  'refunds',
+  'inventoryLogs',
+  'vw_customer_return_summary',
+  'vw_product_return_analytics',
+  'vw_refund_ledger'
+];
+
+const runQueryPlayground = async (req, res) => {
+  try {
+    const {
+      collection = 'products',
+      operation = 'find',
+      query = '{}',
+      sort = '{}',
+      limit = 20
+    } = req.body;
+
+    if (!ALLOWED_PLAYGROUND_COLLECTIONS.includes(collection)) {
+      return res.status(400).json({
+        success: false,
+        message: `Collection '${collection}' is not allowed in the read-only playground.`
+      });
+    }
+
+    let parsedQuery;
+    let parsedSort = {};
+    try {
+      parsedQuery = typeof query === 'string' ? JSON.parse(query || '{}') : query;
+      parsedSort = typeof sort === 'string' ? JSON.parse(sort || '{}') : sort;
+    } catch (parseErr) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid JSON syntax: ${parseErr.message}`
+      });
+    }
+
+    const db = mongoose.connection.db;
+    const col = db.collection(collection);
+    const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
+    const startMs = Date.now();
+
+    let output;
+    if (operation === 'find') {
+      if (Array.isArray(parsedQuery) || typeof parsedQuery !== 'object' || parsedQuery === null) {
+        return res.status(400).json({
+          success: false,
+          message: 'For find(), query must be a JSON object such as {"category": "Audio"}.'
+        });
+      }
+      // Never project passwordHash even if users is queried
+      const projection = collection === 'users' ? { passwordHash: 0 } : {};
+      output = await col
+        .find(parsedQuery, { projection })
+        .sort(parsedSort)
+        .limit(safeLimit)
+        .toArray();
+    } else if (operation === 'aggregate') {
+      if (!Array.isArray(parsedQuery)) {
+        return res.status(400).json({
+          success: false,
+          message: 'For aggregate(), pipeline must be a JSON array of stages such as [{"$match": ...}].'
+        });
+      }
+      // Strip $out / $merge stages to guarantee read-only execution
+      const hasWriteStage = parsedQuery.some(
+        (stage) => stage && (Object.prototype.hasOwnProperty.call(stage, '$out') || Object.prototype.hasOwnProperty.call(stage, '$merge'))
+      );
+      if (hasWriteStage) {
+        return res.status(400).json({
+          success: false,
+          message: '$out and $merge stages are disabled in the read-only query console.'
+        });
+      }
+      const pipeline =
+        collection === 'users'
+          ? [...parsedQuery, { $project: { passwordHash: 0 } }]
+          : parsedQuery;
+      output = await col.aggregate(pipeline).toArray();
+    } else if (operation === 'countDocuments') {
+      output = { count: await col.countDocuments(parsedQuery || {}) };
+    } else if (operation === 'explain') {
+      const exp = await col.find(parsedQuery || {}).sort(parsedSort).explain('executionStats');
+      output = {
+        winningPlan: exp.queryPlanner?.winningPlan,
+        executionStats: {
+          nReturned: exp.executionStats?.nReturned,
+          totalDocsExamined: exp.executionStats?.totalDocsExamined,
+          totalKeysExamined: exp.executionStats?.totalKeysExamined,
+          executionTimeMillis: exp.executionStats?.executionTimeMillis
+        }
+      };
+    } else {
+      return res.status(400).json({
+        success: false,
+        message: 'Supported operations: find, aggregate, countDocuments, explain.'
+      });
+    }
+
+    const durationMs = Date.now() - startMs;
+
+    res.json({
+      success: true,
+      collection,
+      operation,
+      durationMs,
+      resultCount: Array.isArray(output) ? output.length : 1,
+      output
+    });
+  } catch (error) {
+    res.status(400).json({
+      success: false,
+      message: error.message
+    });
+  }
+};
+
 module.exports = {
   getAdbmsOverview,
   runExplainDemo,
   runTransactionDemo,
   queryMongoViews,
   testSchemaValidation,
-  getFileOrganizationSim
+  getFileOrganizationSim,
+  runQueryPlayground
 };
