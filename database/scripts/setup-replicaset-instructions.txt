@@ -1,0 +1,32 @@
+========================================================================
+BEGINNER GUIDE: ENABLING SINGLE-NODE REPLICA SET ON WINDOWS (FOR ACID TRANSACTIONS)
+========================================================================
+
+Why is this needed?
+MongoDB supports multi-document ACID transactions (startTransaction, commitTransaction,
+abortTransaction) only on Replica Sets (or sharded clusters), because transactions rely
+on the replica set OpLog for atomicity and rollback.
+
+IMPORTANT NOTE (ADBMS Section N):
+A single-node replica set enables MongoDB's oplog and real ACID transactions locally
+for development and demonstration. It does NOT provide real multi-node high availability.
+
+OPTION A: Enable Replica Set on your existing Windows MongoDB Service (Port 27017)
+1. Open Notepad as Administrator.
+2. Open: C:\Program Files\MongoDB\Server\9.0\bin\mongod.cfg
+3. Replace "#replication:" with:
+   replication:
+     replSetName: "rs0"
+4. Save the file.
+5. Open PowerShell as Administrator and restart the MongoDB service:
+   Restart-Service MongoDB
+6. Initialize the replica set using our Node helper (no mongosh needed!):
+   node database/scripts/init-replicaset.js
+
+OPTION B: Run an isolated local Replica Set without changing Program Files (Port 27018)
+1. Run in PowerShell:
+   .\database\scripts\start-local-replicaset.ps1
+2. Update backend\.env:
+   MONGO_URI=mongodb://127.0.0.1:27018/return_refund_db?replicaSet=rs0
+3. Run:
+   node database/scripts/init-replicaset.js 27018
