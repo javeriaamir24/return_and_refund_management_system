@@ -8,6 +8,7 @@ const Product = require('../models/Product');
 const Order = require('../models/Order');
 const ReturnRequest = require('../models/ReturnRequest');
 const Refund = require('../models/Refund');
+const RefundLog = require('../models/RefundLog');
 const InventoryLog = require('../models/InventoryLog');
 
 const { applyValidators } = require('../../database/validators/applyValidators');
@@ -20,7 +21,15 @@ const seedDatabase = async () => {
   const db = mongoose.connection.db;
 
   console.log('Clearing existing collections for clean seed...');
-  const collectionsToClear = ['users', 'products', 'orders', 'returnRequests', 'refunds', 'inventoryLogs'];
+  const collectionsToClear = [
+    'users',
+    'products',
+    'orders',
+    'returnRequests',
+    'refunds',
+    'refundLogs',
+    'inventoryLogs'
+  ];
   for (const name of collectionsToClear) {
     try {
       await db.collection(name).deleteMany({});
@@ -28,6 +37,9 @@ const seedDatabase = async () => {
       // Collection may not exist yet
     }
   }
+
+  // Apply latest MongoDB $jsonSchema validators before inserting seed documents
+  await applyValidators(db);
 
   // 1. Seed Users (1 Admin + 3 Customers)
   const adminPasswordHash = await bcrypt.hash('admin123', 10);
@@ -342,7 +354,7 @@ const seedDatabase = async () => {
       ],
       shippingAddress: customer2.address,
       totalAmount: 90.0,
-      status: 'Shipped',
+      status: 'Pending',
       paymentMethod: 'Cash on Delivery',
       orderDate: makeDate(2026, 11, 6)
     }
@@ -467,7 +479,7 @@ const seedDatabase = async () => {
   });
 
   // 5. Seed Refunds (for ret1 and ret2)
-  await Refund.create([
+  const seededRefunds = await Refund.create([
     {
       refundNumber: 'RFD-2026-0001',
       returnRequestId: ret1._id,
@@ -493,6 +505,37 @@ const seedDatabase = async () => {
       processedBy: admin._id,
       processedAt: makeDate(2026, 9, 11),
       notes: 'Credited to customer store wallet.'
+    }
+  ]);
+
+  await RefundLog.create([
+    {
+      refundId: seededRefunds[0]._id,
+      returnRequestId: ret1._id,
+      orderId: orders[0]._id,
+      customerId: customer1._id,
+      performedBy: admin._id,
+      action: 'REFUND_ISSUED',
+      amount: 149.99,
+      previousStatus: '',
+      newStatus: 'Completed',
+      refundMethod: 'Original Payment Method',
+      message: `Refunded ${customer1.name} (${customer1.email}) $149.99 for RET-2026-0001 via Original Payment Method`,
+      createdAt: makeDate(2026, 8, 19)
+    },
+    {
+      refundId: seededRefunds[1]._id,
+      returnRequestId: ret2._id,
+      orderId: orders[1]._id,
+      customerId: customer2._id,
+      performedBy: admin._id,
+      action: 'REFUND_ISSUED',
+      amount: 89.99,
+      previousStatus: '',
+      newStatus: 'Completed',
+      refundMethod: 'Store Credit',
+      message: `Refunded ${customer2.name} (${customer2.email}) $89.99 for RET-2026-0002 via Store Credit`,
+      createdAt: makeDate(2026, 9, 11)
     }
   ]);
 

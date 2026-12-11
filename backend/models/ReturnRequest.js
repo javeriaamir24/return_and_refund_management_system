@@ -98,6 +98,10 @@ const returnRequestSchema = new mongoose.Schema(
       type: Boolean,
       default: true
     },
+    isRestocked: {
+      type: Boolean,
+      default: false
+    },
     requestedRefundAmount: {
       type: Number,
       required: [true, 'Requested refund amount is required'],

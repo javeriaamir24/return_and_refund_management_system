@@ -17,7 +17,7 @@ const RETURN_REASONS = [
   'Changed Mind'
 ];
 
-const STATUS_FILTERS = ['All', 'Delivered', 'Return Requested', 'Partially Returned', 'Returned', 'Placed', 'Processing', 'Shipped', 'Cancelled'];
+const STATUS_FILTERS = ['All', 'Pending', 'Processing', 'Shipped', 'Delivered', 'Return Requested', 'Partially Returned', 'Returned', 'Cancelled'];
 
 export default function CustomerOrdersPage() {
   const navigate = useNavigate();
@@ -78,7 +78,7 @@ export default function CustomerOrdersPage() {
       setSelectedReturnTarget(null);
       setFeedback({
         type: 'success',
-        text: `Return request ${res.returnRequest.returnNumber} submitted successfully!`
+        text: `Return request ${res.returnRequest.returnNumber} submitted and ${returnForm.quantity} unit(s) restocked!`
       });
       loadOrders();
     } catch (err) {

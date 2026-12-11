@@ -44,6 +44,7 @@ const validators = {
         totalAmount: { bsonType: ['double', 'int', 'long', 'decimal'], minimum: 0 },
         status: {
           enum: [
+            'Pending',
             'Placed',
             'Processing',
             'Shipped',

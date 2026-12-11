@@ -62,12 +62,25 @@ export default function AdminDashboardPage() {
       <div className="kpi-grid">
         <div className="kpi-card stagger-1">
           <div className="kpi-top">
+            <span className="kpi-label">Net Earnings</span>
+            <span className="kpi-icon"><IconShoppingBag size={17} /></span>
+          </div>
+          <div className="kpi-value">
+            ${(s.netEarningsAmount ?? Math.max(0, s.totalSalesAmount - s.completedRefundAmount)).toFixed(2)}
+          </div>
+          <div className="kpi-sub">
+            Gross: ${s.totalSalesAmount.toFixed(2)} &minus; Refunds: ${s.completedRefundAmount.toFixed(2)}
+          </div>
+        </div>
+
+        <div className="kpi-card stagger-1">
+          <div className="kpi-top">
             <span className="kpi-label">Total Orders</span>
             <span className="kpi-icon"><IconShoppingBag size={17} /></span>
           </div>
           <div className="kpi-value">{s.totalOrders}</div>
           <div className="kpi-sub">
-            Sales: ${s.totalSalesAmount.toFixed(2)} ({s.returnedOrdersCount} returned)
+            Gross Sales: ${s.totalSalesAmount.toFixed(2)} ({s.returnedOrdersCount} returned)
           </div>
         </div>
 

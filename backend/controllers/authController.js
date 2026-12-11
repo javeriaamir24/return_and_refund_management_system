@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const Order = require('../models/Order');
 const ReturnRequest = require('../models/ReturnRequest');
+const Refund = require('../models/Refund');
 
 const generateToken = (user) => {
   return jwt.sign(
@@ -139,25 +140,37 @@ const getAllCustomers = async (req, res, next) => {
   try {
     const customers = await User.find({ role: 'customer' }).sort({ createdAt: -1 }).lean();
 
-    const [orderCounts, returnCounts] = await Promise.all([
+    const [orderCounts, returnCounts, refundCounts] = await Promise.all([
       Order.aggregate([
+        { $match: { status: { $ne: 'Cancelled' } } },
         { $group: { _id: '$customerId', orderCount: { $sum: 1 }, totalSpent: { $sum: '$totalAmount' } } }
       ]),
       ReturnRequest.aggregate([
         { $group: { _id: '$customerId', returnCount: { $sum: 1 } } }
+      ]),
+      Refund.aggregate([
+        { $match: { status: 'Completed' } },
+        { $group: { _id: '$customerId', totalRefunded: { $sum: '$amount' } } }
       ])
     ]);
 
     const orderMap = new Map(orderCounts.map((o) => [String(o._id), o]));
     const returnMap = new Map(returnCounts.map((r) => [String(r._id), r]));
+    const refundMap = new Map(refundCounts.map((rf) => [String(rf._id), rf]));
 
     const enriched = customers.map((c) => {
       const ord = orderMap.get(String(c._id)) || { orderCount: 0, totalSpent: 0 };
       const ret = returnMap.get(String(c._id)) || { returnCount: 0 };
+      const ref = refundMap.get(String(c._id)) || { totalRefunded: 0 };
+      const grossSpent = Number((ord.totalSpent || 0).toFixed(2));
+      const totalRefunded = Number((ref.totalRefunded || 0).toFixed(2));
+      const netSpent = Number(Math.max(0, grossSpent - totalRefunded).toFixed(2));
       return {
         ...c,
         orderCount: ord.orderCount,
-        totalSpent: Number((ord.totalSpent || 0).toFixed(2)),
+        grossSpent,
+        totalRefunded,
+        totalSpent: netSpent,
         returnCount: ret.returnCount
       };
     });

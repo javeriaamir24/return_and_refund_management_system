@@ -15,6 +15,7 @@ export default function RefundsPage() {
   const isAdmin = user?.role === 'admin';
 
   const [refunds, setRefunds] = useState([]);
+  const [refundLogs, setRefundLogs] = useState([]);
   const [statusFilter, setStatusFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -24,8 +25,14 @@ export default function RefundsPage() {
     setLoading(true);
     try {
       const q = isAdmin && statusFilter !== 'All' ? `?status=${statusFilter}` : '';
-      const res = await api.getRefunds(q);
-      setRefunds(res.refunds || []);
+      if (isAdmin) {
+        const [res, logsRes] = await Promise.all([api.getRefunds(q), api.getRefundLogs()]);
+        setRefunds(res.refunds || []);
+        setRefundLogs(logsRes.logs || []);
+      } else {
+        const res = await api.getRefunds(q);
+        setRefunds(res.refunds || []);
+      }
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     } finally {
@@ -222,6 +229,68 @@ export default function RefundsPage() {
           </div>
         )}
       </div>
+
+      {isAdmin && (
+        <div className="card">
+          <div className="card-header">
+            <div>
+              <div className="card-title">Refund Audit Logs (`refundLogs`)</div>
+              <div className="card-subtitle">
+                Chronological log of every customer refund issued and status update
+              </div>
+            </div>
+            <span className="badge badge-neutral">{refundLogs.length} Log(s)</span>
+          </div>
+
+          {refundLogs.length === 0 ? (
+            <EmptyState
+              icon={<IconRefund size={24} />}
+              title="No Refund Logs Yet"
+              description="Logs are recorded automatically whenever an admin processes or updates a refund."
+            />
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Refund #</th>
+                    <th>Refunded User</th>
+                    <th>Action</th>
+                    <th>Amount</th>
+                    <th>Performed By</th>
+                    <th>Log Message</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {refundLogs.map((log) => (
+                    <tr key={log._id}>
+                      <td style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                        {new Date(log.createdAt).toLocaleString()}
+                      </td>
+                      <td className="mono">{log.refundId?.refundNumber || '-'}</td>
+                      <td>
+                        <strong>{log.customerId?.name || 'Customer'}</strong>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                          {log.customerId?.email}
+                        </div>
+                      </td>
+                      <td>
+                        <span className="badge badge-neutral">{log.action}</span>
+                      </td>
+                      <td>
+                        <strong>${(log.amount || 0).toFixed(2)}</strong>
+                      </td>
+                      <td>{log.performedBy?.name || 'Admin'}</td>
+                      <td style={{ fontSize: 12.5 }}>{log.message}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </Layout>
   );
 }

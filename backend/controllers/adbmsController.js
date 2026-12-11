@@ -16,7 +16,15 @@ const getAdbmsOverview = async (req, res, next) => {
   try {
     const db = mongoose.connection.db;
     const topology = await getTopologyStatus();
-    const collections = ['users', 'products', 'orders', 'returnRequests', 'refunds', 'inventoryLogs'];
+    const collections = [
+      'users',
+      'products',
+      'orders',
+      'returnRequests',
+      'refunds',
+      'refundLogs',
+      'inventoryLogs'
+    ];
 
     const collectionStats = [];
     for (const name of collections) {
@@ -364,6 +372,7 @@ const ALLOWED_PLAYGROUND_COLLECTIONS = [
   'orders',
   'returnRequests',
   'refunds',
+  'refundLogs',
   'inventoryLogs',
   'vw_customer_return_summary',
   'vw_product_return_analytics',

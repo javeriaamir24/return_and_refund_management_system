@@ -217,6 +217,10 @@ const getDashboardAnalytics = async () => {
   };
   const returnedOrdersCount = returnedOrdersSummary[0]?.returnedOrdersCount || 0;
 
+  const grossSalesAmount = Number((sales.totalSalesAmount || 0).toFixed(2));
+  const completedRefundAmount = Number((refunds.completedRefundAmount || 0).toFixed(2));
+  const netEarningsAmount = Number(Math.max(0, grossSalesAmount - completedRefundAmount).toFixed(2));
+
   return {
     summary: {
       totalCustomers,
@@ -229,12 +233,14 @@ const getDashboardAnalytics = async () => {
       totalReturnRequests:
         statusMap.Pending + statusMap.Approved + statusMap.Rejected + statusMap.Refunded,
       returnedOrdersCount,
-      totalSalesAmount: Number((sales.totalSalesAmount || 0).toFixed(2)),
+      grossSalesAmount,
+      netEarningsAmount,
+      totalSalesAmount: grossSalesAmount,
       averageOrderValue: Number((sales.averageOrderValue || 0).toFixed(2)),
       totalRefunds: refunds.totalRefunds,
       totalRefundAmount: Number((refunds.totalRefundAmount || 0).toFixed(2)),
       completedRefunds: refunds.completedRefunds,
-      completedRefundAmount: Number((refunds.completedRefundAmount || 0).toFixed(2))
+      completedRefundAmount
     },
     pipelines: {
       returnRequestsByStatus: returnStatusBuckets,

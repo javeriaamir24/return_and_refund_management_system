@@ -126,12 +126,46 @@ async function runTests() {
       }
     });
     assert.strictEqual(newOrder.status, 201);
+    assert.strictEqual(newOrder.data.order.status, 'Pending');
     assert.strictEqual(newOrder.data.order.totalAmount, 100);
     const createdOrderId = newOrder.data.order._id;
 
     const prodAfterOrder = await apiCall(`/products/${createdProductId}`, { token: adminToken });
     assert.strictEqual(prodAfterOrder.data.product.stockQuantity, 8);
-    record('Order Creation & Stock Deduction', `total=$100, stock 10->8`);
+    record('Order Creation (Pending) & Stock Deduction', `status=Pending, total=$100, stock 10->8`);
+
+    // 7b. Customer cannot update order status (Admin only -> 403)
+    const custStatusUpdate = await apiCall(`/orders/${createdOrderId}/status`, {
+      method: 'PATCH',
+      token: customerToken,
+      body: { status: 'Delivered' }
+    });
+    assert.strictEqual(custStatusUpdate.status, 403);
+    record('RBAC Customer Blocked from Updating Order Status', '403 returned');
+
+    // 7c. Customer cannot request return while order is still Pending
+    const pendingReturnBlocked = await apiCall('/returns', {
+      method: 'POST',
+      token: customerToken,
+      body: {
+        orderId: createdOrderId,
+        productId: createdProductId,
+        quantity: 1,
+        reason: 'Defective Product'
+      }
+    });
+    assert.strictEqual(pendingReturnBlocked.status, 400);
+    record('Pending Order Return Guard', 'Blocked return request until Admin marks order Delivered');
+
+    // 7d. Admin updates order status Pending -> Delivered
+    const adminDeliver = await apiCall(`/orders/${createdOrderId}/status`, {
+      method: 'PATCH',
+      token: adminToken,
+      body: { status: 'Delivered' }
+    });
+    assert.strictEqual(adminDeliver.status, 200);
+    assert.strictEqual(adminDeliver.data.order.status, 'Delivered');
+    record('Admin Order Status Update', 'Pending -> Delivered');
 
     // 8. Return Request Submission + Over-Quantity Integrity Guard
     const badReturn = await apiCall('/returns', {
@@ -159,6 +193,7 @@ async function runTests() {
       }
     });
     assert.strictEqual(ret1.status, 201);
+    assert.strictEqual(ret1.data.updatedProduct.stockQuantity, 9);
     const ret1Id = ret1.data.returnRequest._id;
 
     const ret2 = await apiCall('/returns', {
@@ -173,10 +208,11 @@ async function runTests() {
       }
     });
     assert.strictEqual(ret2.status, 201);
+    assert.strictEqual(ret2.data.updatedProduct.stockQuantity, 10);
     const ret2Id = ret2.data.returnRequest._id;
-    record('Customer Return Request Submission', `${ret1.data.returnRequest.returnNumber} & ${ret2.data.returnRequest.returnNumber}`);
+    record('Customer Return Request Submission & Immediate Restock', `stock 8->9->10 (${ret1.data.returnRequest.returnNumber} & ${ret2.data.returnRequest.returnNumber})`);
 
-    // 9. Admin Rejects ret2 (requires reason) and Approves ret1 (restock: true -> stock 8->9)
+    // 9. Admin Rejects ret2 (reverses restock 10->9) and Approves ret1 (stays 9, no double restock)
     const rejectMissingReason = await apiCall(`/returns/${ret2Id}/reject`, {
       method: 'PATCH',
       token: adminToken,
@@ -192,6 +228,9 @@ async function runTests() {
     assert.strictEqual(rejectOk.status, 200);
     assert.strictEqual(rejectOk.data.returnRequest.status, 'Rejected');
 
+    const prodAfterReject = await apiCall(`/products/${createdProductId}`, { token: adminToken });
+    assert.strictEqual(prodAfterReject.data.product.stockQuantity, 9);
+
     const approveOk = await apiCall(`/returns/${ret1Id}/approve`, {
       method: 'PATCH',
       token: adminToken,
@@ -200,7 +239,7 @@ async function runTests() {
     assert.strictEqual(approveOk.status, 200);
     assert.strictEqual(approveOk.data.returnRequest.status, 'Approved');
     assert.strictEqual(approveOk.data.updatedProduct.stockQuantity, 9);
-    record('Return Approve (Restock) & Reject', 'ret1 Approved (stock 8->9), ret2 Rejected');
+    record('Return Reject (Reverses Stock) & Approve (No Double Restock)', 'ret2 Rejected (stock 10->9), ret1 Approved (stock stays 9)');
 
     // 10. Process Refund + Duplicate Prevention
     const refundOk = await apiCall('/refunds', {
@@ -222,7 +261,13 @@ async function runTests() {
       body: { returnRequestId: ret1Id }
     });
     assert.strictEqual(duplicateRefund.status, 400); // Status is Refunded, not Approved
-    record('Refund Processing', `${refundOk.data.refund.refundNumber} ($50)`);
+
+    const refundLogsRes = await apiCall('/refunds/logs', { token: adminToken });
+    assert.strictEqual(refundLogsRes.status, 200);
+    assert.ok(refundLogsRes.data.logs.length >= 3);
+    assert.strictEqual(refundLogsRes.data.logs[0].action, 'REFUND_ISSUED');
+    assert.strictEqual(refundLogsRes.data.logs[0].customerId.email, 'teststudent@uni.edu.pk');
+    record('Refund Processing & Refund Audit Log', `${refundOk.data.refund.refundNumber} ($50) logged for ${refundLogsRes.data.logs[0].customerId.name}`);
 
     // 11. Manual Inventory Adjustment
     const invAdj = await apiCall(`/products/${createdProductId}/inventory`, {
@@ -234,14 +279,22 @@ async function runTests() {
     assert.strictEqual(invAdj.data.product.stockQuantity, 15);
     record('Manual Inventory Adjustment', 'stock 9->15');
 
-    // 12. Aggregation Pipelines Dashboard
+    // 12. Aggregation Pipelines Dashboard (Gross Sales - Refunds = Net Earnings)
     const dash = await apiCall('/analytics/dashboard', { token: adminToken });
     assert.strictEqual(dash.status, 200);
     assert.ok(dash.data.summary.totalCustomers >= 4);
     assert.ok(dash.data.summary.totalProducts >= 9);
     assert.ok(dash.data.pipelines.topReturnedProducts.length > 0);
     assert.ok(dash.data.pipelines.monthlyRefunds.length > 0);
-    record('Aggregation Pipelines & Dashboard', `totalSales=$${dash.data.summary.totalSalesAmount}`);
+    const expectedNet = Number(
+      (dash.data.summary.grossSalesAmount - dash.data.summary.completedRefundAmount).toFixed(2)
+    );
+    assert.strictEqual(dash.data.summary.netEarningsAmount, expectedNet);
+    assert.ok(dash.data.summary.netEarningsAmount < dash.data.summary.grossSalesAmount);
+    record(
+      'Aggregation Pipelines & Net Earnings Deduction',
+      `gross=$${dash.data.summary.grossSalesAmount}, refunds=$${dash.data.summary.completedRefundAmount}, netEarnings=$${dash.data.summary.netEarningsAmount}`
+    );
 
     // 13. Indexes & explain()
     const explain = await apiCall('/adbms/explain', {

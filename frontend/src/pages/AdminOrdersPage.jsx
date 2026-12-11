@@ -7,7 +7,7 @@ import { api } from '../services/api';
 import { IconSearch, IconShoppingBag } from '../components/Icons';
 
 const ORDER_STATUSES = [
-  'Placed',
+  'Pending',
   'Processing',
   'Shipped',
   'Delivered',

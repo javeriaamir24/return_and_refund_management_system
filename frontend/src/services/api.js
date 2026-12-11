@@ -59,6 +59,7 @@ export const api = {
   // Refunds
   processRefund: (payload) => request('/refunds', { method: 'POST', body: JSON.stringify(payload) }),
   getRefunds: (params = '') => request(`/refunds${params}`),
+  getRefundLogs: () => request('/refunds/logs'),
   updateRefundStatus: (id, payload) =>
     request(`/refunds/${id}/status`, { method: 'PATCH', body: JSON.stringify(payload) }),
 

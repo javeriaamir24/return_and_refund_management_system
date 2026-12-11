@@ -93,6 +93,11 @@ const createReturnRequest = async (req, res, next) => {
         const returnNumber = await generateReturnNumber(session);
         const requestedRefundAmount = Number((reqQty * purchasedItem.unitPrice).toFixed(2));
 
+        // Immediately restock the returned quantity when the user submits the return
+        const previousStock = product.stockQuantity;
+        product.stockQuantity += reqQty;
+        await product.save(opts);
+
         const [returnRequest] = await ReturnRequest.create(
           [
             {
@@ -104,6 +109,8 @@ const createReturnRequest = async (req, res, next) => {
               reason,
               customerComments: customerComments || '',
               status: 'Pending',
+              restockItem: true,
+              isRestocked: true,
               requestedRefundAmount,
               statusHistory: [
                 {
@@ -124,6 +131,29 @@ const createReturnRequest = async (req, res, next) => {
           timestamp: new Date().toISOString()
         });
 
+        await InventoryLog.create(
+          [
+            {
+              productId: product._id,
+              changeType: 'RETURN_RESTOCK',
+              quantityChange: reqQty,
+              previousStock,
+              newStock: product.stockQuantity,
+              referenceType: 'ReturnRequest',
+              referenceId: returnRequest._id,
+              performedBy: req.user._id,
+              note: `Stock increased on customer return ${returnNumber}`
+            }
+          ],
+          opts
+        );
+
+        steps.push({
+          step: 'PRODUCT_RESTOCKED_ON_RETURN',
+          detail: `Incremented ${product.sku} stock from ${previousStock} to ${product.stockQuantity} and logged RETURN_RESTOCK.`,
+          timestamp: new Date().toISOString()
+        });
+
         if (order.status === 'Delivered') {
           order.status = 'Return Requested';
           await order.save(opts);
@@ -134,14 +164,15 @@ const createReturnRequest = async (req, res, next) => {
           });
         }
 
-        return returnRequest;
+        return { returnRequest, updatedProduct: product };
       }
     );
 
     res.status(201).json({
       success: true,
-      message: 'Return request submitted successfully.',
-      returnRequest: result,
+      message: 'Return request submitted successfully and product stock updated.',
+      returnRequest: result.returnRequest,
+      updatedProduct: result.updatedProduct,
       transactionMeta
     });
   } catch (error) {
@@ -228,52 +259,45 @@ const approveReturnRequest = async (req, res, next) => {
           throw err;
         }
 
+        const shouldRestock = Boolean(restockItem);
         ret.status = 'Approved';
-        ret.restockItem = Boolean(restockItem);
+        ret.restockItem = shouldRestock;
         ret.reviewedBy = req.user._id;
         ret.reviewedAt = new Date();
         ret.statusHistory.push({
           status: 'Approved',
           changedBy: req.user._id,
-          note: note || (ret.restockItem ? 'Approved and item restocked' : 'Approved without restocking'),
+          note: note || (shouldRestock ? 'Approved and item restocked' : 'Approved without restocking'),
           changedAt: new Date()
         });
-        await ret.save(opts);
 
-        steps.push({
-          step: 'RETURN_APPROVED',
-          detail: `Updated return request ${ret.returnNumber} to 'Approved'.`,
-          timestamp: new Date().toISOString()
-        });
+        let updatedProduct = await Product.findById(ret.productId, null, opts);
+        if (!updatedProduct) {
+          const err = new Error('Associated product not found.');
+          err.statusCode = 404;
+          throw err;
+        }
 
-        let updatedProduct = null;
-        if (ret.restockItem) {
-          const product = await Product.findById(ret.productId, null, opts);
-          if (!product) {
-            const err = new Error('Associated product not found.');
-            err.statusCode = 404;
-            throw err;
-          }
-
-          const previousStock = product.stockQuantity;
-          product.stockQuantity += ret.quantity;
-          await product.save(opts);
-          updatedProduct = product;
+        if (shouldRestock && !ret.isRestocked) {
+          const previousStock = updatedProduct.stockQuantity;
+          updatedProduct.stockQuantity += ret.quantity;
+          await updatedProduct.save(opts);
+          ret.isRestocked = true;
 
           steps.push({
             step: 'PRODUCT_RESTOCKED',
-            detail: `Incremented ${product.sku} stock from ${previousStock} to ${product.stockQuantity}.`,
+            detail: `Incremented ${updatedProduct.sku} stock from ${previousStock} to ${updatedProduct.stockQuantity}.`,
             timestamp: new Date().toISOString()
           });
 
           await InventoryLog.create(
             [
               {
-                productId: product._id,
+                productId: updatedProduct._id,
                 changeType: 'RETURN_RESTOCK',
                 quantityChange: ret.quantity,
                 previousStock,
-                newStock: product.stockQuantity,
+                newStock: updatedProduct.stockQuantity,
                 referenceType: 'ReturnRequest',
                 referenceId: ret._id,
                 performedBy: req.user._id,
@@ -288,7 +312,46 @@ const approveReturnRequest = async (req, res, next) => {
             detail: `Recorded RETURN_RESTOCK (+${ret.quantity}) in inventoryLogs.`,
             timestamp: new Date().toISOString()
           });
+        } else if (!shouldRestock && ret.isRestocked) {
+          const previousStock = updatedProduct.stockQuantity;
+          const deduction = Math.min(ret.quantity, previousStock);
+          updatedProduct.stockQuantity = previousStock - deduction;
+          await updatedProduct.save(opts);
+          ret.isRestocked = false;
+
+          if (deduction > 0) {
+            await InventoryLog.create(
+              [
+                {
+                  productId: updatedProduct._id,
+                  changeType: 'ADMIN_ADJUSTMENT',
+                  quantityChange: -deduction,
+                  previousStock,
+                  newStock: updatedProduct.stockQuantity,
+                  referenceType: 'ReturnRequest',
+                  referenceId: ret._id,
+                  performedBy: req.user._id,
+                  note: `Removed restock after approving ${ret.returnNumber} without restocking`
+                }
+              ],
+              opts
+            );
+          }
+
+          steps.push({
+            step: 'RESTOCK_REVERSED',
+            detail: `Reversed ${updatedProduct.sku} stock from ${previousStock} to ${updatedProduct.stockQuantity} (approved without restock).`,
+            timestamp: new Date().toISOString()
+          });
         }
+
+        await ret.save(opts);
+
+        steps.push({
+          step: 'RETURN_APPROVED',
+          detail: `Updated return request ${ret.returnNumber} to 'Approved'.`,
+          timestamp: new Date().toISOString()
+        });
 
         return { returnRequest: ret, updatedProduct };
       }
@@ -346,6 +409,44 @@ const rejectReturnRequest = async (req, res, next) => {
           note: `Rejected: ${ret.rejectionReason}`,
           changedAt: new Date()
         });
+
+        // If stock was restocked when the return was submitted, reverse it upon rejection
+        if (ret.isRestocked) {
+          const product = await Product.findById(ret.productId, null, opts);
+          if (product) {
+            const previousStock = product.stockQuantity;
+            const deduction = Math.min(ret.quantity, previousStock);
+            product.stockQuantity = previousStock - deduction;
+            await product.save(opts);
+
+            if (deduction > 0) {
+              await InventoryLog.create(
+                [
+                  {
+                    productId: product._id,
+                    changeType: 'ADMIN_ADJUSTMENT',
+                    quantityChange: -deduction,
+                    previousStock,
+                    newStock: product.stockQuantity,
+                    referenceType: 'ReturnRequest',
+                    referenceId: ret._id,
+                    performedBy: req.user._id,
+                    note: `Reversed restock after rejecting return ${ret.returnNumber}`
+                  }
+                ],
+                opts
+              );
+            }
+
+            steps.push({
+              step: 'RESTOCK_REVERSED_ON_REJECT',
+              detail: `Reversed ${product.sku} stock from ${previousStock} to ${product.stockQuantity} after rejection.`,
+              timestamp: new Date().toISOString()
+            });
+          }
+          ret.isRestocked = false;
+        }
+
         await ret.save(opts);
 
         steps.push({

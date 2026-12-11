@@ -85,6 +85,7 @@ const orderSchema = new mongoose.Schema(
       type: String,
       enum: {
         values: [
+          'Pending',
           'Placed',
           'Processing',
           'Shipped',
@@ -96,7 +97,7 @@ const orderSchema = new mongoose.Schema(
         ],
         message: '{VALUE} is not a valid order status'
       },
-      default: 'Delivered'
+      default: 'Pending'
     },
     paymentMethod: {
       type: String,

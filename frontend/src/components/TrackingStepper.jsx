@@ -5,13 +5,15 @@ import { IconCheck, IconClose } from './Icons';
  */
 export default function TrackingStepper({ type = 'order', status }) {
   if (type === 'order') {
-    if (status === 'Cancelled') {
+    const normalizedStatus = status === 'Placed' ? 'Pending' : status;
+
+    if (normalizedStatus === 'Cancelled') {
       return (
         <div className="stepper">
           <div className="stepper-step">
             <div className="stepper-node">
               <div className="stepper-dot done"><IconCheck size={11} /></div>
-              <span className="stepper-label active">Placed</span>
+              <span className="stepper-label active">Pending</span>
             </div>
             <div className="stepper-line done" />
           </div>
@@ -25,17 +27,17 @@ export default function TrackingStepper({ type = 'order', status }) {
       );
     }
 
-    const isReturnFlow = ['Return Requested', 'Partially Returned', 'Returned'].includes(status);
+    const isReturnFlow = ['Return Requested', 'Partially Returned', 'Returned'].includes(normalizedStatus);
     const steps = isReturnFlow
-      ? ['Placed', 'Delivered', 'Return Requested', status === 'Returned' ? 'Returned' : 'Partially Returned']
-      : ['Placed', 'Processing', 'Shipped', 'Delivered'];
+      ? ['Pending', 'Delivered', 'Return Requested', normalizedStatus === 'Returned' ? 'Returned' : 'Partially Returned']
+      : ['Pending', 'Processing', 'Shipped', 'Delivered'];
 
-    const currentIdx = Math.max(steps.indexOf(status), 0);
+    const currentIdx = Math.max(steps.indexOf(normalizedStatus), 0);
 
     return (
       <div className="stepper">
         {steps.map((step, idx) => {
-          const isDone = idx < currentIdx || (idx === currentIdx && ['Delivered', 'Returned'].includes(status));
+          const isDone = idx < currentIdx || (idx === currentIdx && ['Delivered', 'Returned'].includes(normalizedStatus));
           const isCurrent = idx === currentIdx && !isDone;
           return (
             <div className="stepper-step" key={step}>

@@ -1,6 +1,8 @@
 const Refund = require('../models/Refund');
+const RefundLog = require('../models/RefundLog');
 const ReturnRequest = require('../models/ReturnRequest');
 const Order = require('../models/Order');
+const User = require('../models/User');
 const { runWithAcidTransaction } = require('../services/transactionService');
 
 const generateRefundNumber = async (session) => {
@@ -85,6 +87,36 @@ const processRefund = async (req, res, next) => {
           timestamp: new Date().toISOString()
         });
 
+        const refundedCustomer = await User.findById(ret.customerId, 'name email', opts);
+        const customerLabel = refundedCustomer
+          ? `${refundedCustomer.name} (${refundedCustomer.email})`
+          : String(ret.customerId);
+
+        const [refundLog] = await RefundLog.create(
+          [
+            {
+              refundId: refund._id,
+              returnRequestId: ret._id,
+              orderId: ret.orderId,
+              customerId: ret.customerId,
+              performedBy: req.user._id,
+              action: 'REFUND_ISSUED',
+              amount: refund.amount,
+              previousStatus: '',
+              newStatus: refund.status,
+              refundMethod,
+              message: `Refunded ${customerLabel} $${refund.amount.toFixed(2)} for ${ret.returnNumber} via ${refundMethod}`
+            }
+          ],
+          opts
+        );
+
+        steps.push({
+          step: 'REFUND_LOG_CREATED',
+          detail: `Logged REFUND_ISSUED for ${customerLabel} ($${refund.amount.toFixed(2)}) in refundLogs.`,
+          timestamp: new Date().toISOString()
+        });
+
         ret.status = 'Refunded';
         ret.statusHistory.push({
           status: 'Refunded',
@@ -121,7 +153,7 @@ const processRefund = async (req, res, next) => {
           });
         }
 
-        return { refund, returnRequest: ret };
+        return { refund, returnRequest: ret, refundLog };
       }
     );
 
@@ -130,6 +162,7 @@ const processRefund = async (req, res, next) => {
       message: 'Refund processed successfully.',
       refund: result.refund,
       returnRequest: result.returnRequest,
+      refundLog: result.refundLog,
       transactionMeta
     });
   } catch (error) {
@@ -168,20 +201,63 @@ const getRefunds = async (req, res, next) => {
 const updateRefundStatus = async (req, res, next) => {
   try {
     const { status, notes } = req.body;
-    const refund = await Refund.findById(req.params.id);
+    const refund = await Refund.findById(req.params.id).populate('customerId', 'name email');
     if (!refund) {
       return res.status(404).json({ success: false, message: 'Refund record not found.' });
     }
 
+    const previousStatus = refund.status;
     if (status) refund.status = status;
     if (notes !== undefined) refund.notes = notes;
     await refund.save();
 
+    const customerLabel = refund.customerId
+      ? `${refund.customerId.name} (${refund.customerId.email})`
+      : String(refund.customerId);
+
+    const refundLog = await RefundLog.create({
+      refundId: refund._id,
+      returnRequestId: refund.returnRequestId,
+      orderId: refund.orderId,
+      customerId: refund.customerId?._id || refund.customerId,
+      performedBy: req.user._id,
+      action: 'REFUND_STATUS_UPDATED',
+      amount: refund.amount,
+      previousStatus,
+      newStatus: refund.status,
+      refundMethod: refund.refundMethod,
+      message: `Updated refund ${refund.refundNumber} for ${customerLabel} ($${refund.amount.toFixed(
+        2
+      )}) from ${previousStatus} to ${refund.status}`
+    });
+
     res.json({
       success: true,
       message: `Refund status updated to ${refund.status}.`,
-      refund
+      refund,
+      refundLog
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/refunds/logs (Admin)
+ * Returns audit trail of refunded users and status changes.
+ */
+const getRefundLogs = async (req, res, next) => {
+  try {
+    const logs = await RefundLog.find()
+      .populate('customerId', 'name email')
+      .populate('performedBy', 'name email role')
+      .populate('refundId', 'refundNumber status refundMethod')
+      .populate('returnRequestId', 'returnNumber')
+      .populate('orderId', 'orderNumber')
+      .sort({ createdAt: -1 })
+      .limit(100);
+
+    res.json({ success: true, logs });
   } catch (error) {
     next(error);
   }
@@ -190,5 +266,6 @@ const updateRefundStatus = async (req, res, next) => {
 module.exports = {
   processRefund,
   getRefunds,
-  updateRefundStatus
+  updateRefundStatus,
+  getRefundLogs
 };

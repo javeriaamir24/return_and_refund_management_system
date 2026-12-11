@@ -32,11 +32,23 @@ const ensureAllIndexes = async (db) => {
   await db.collection('inventoryLogs').createIndex({ productId: 1, createdAt: -1 });
   await db.collection('inventoryLogs').createIndex({ changeType: 1 });
 
+  await db.collection('refundLogs').createIndex({ createdAt: -1 });
+  await db.collection('refundLogs').createIndex({ customerId: 1, createdAt: -1 });
+  await db.collection('refundLogs').createIndex({ refundId: 1 });
+
   return listAllIndexes(db);
 };
 
 const listAllIndexes = async (db) => {
-  const collections = ['users', 'products', 'orders', 'returnRequests', 'refunds', 'inventoryLogs'];
+  const collections = [
+    'users',
+    'products',
+    'orders',
+    'returnRequests',
+    'refunds',
+    'refundLogs',
+    'inventoryLogs'
+  ];
   const summary = {};
   for (const col of collections) {
     try {

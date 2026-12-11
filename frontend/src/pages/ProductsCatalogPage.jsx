@@ -93,7 +93,7 @@ export default function ProductsCatalogPage() {
       setCart([]);
       setMessage({
         type: 'success',
-        text: `Order ${res.order.orderNumber} placed successfully!`
+        text: `Order ${res.order.orderNumber} placed with status "${res.order.status}"!`
       });
       loadProducts();
     } catch (err) {

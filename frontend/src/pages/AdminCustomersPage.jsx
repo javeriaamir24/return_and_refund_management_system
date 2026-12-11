@@ -121,6 +121,11 @@ export default function AdminCustomersPage() {
                     </td>
                     <td>
                       <strong style={{ fontSize: 14 }}>${c.totalSpent.toFixed(2)}</strong>
+                      {c.totalRefunded > 0 && (
+                        <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                          Refunded: -${c.totalRefunded.toFixed(2)}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}

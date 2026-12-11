@@ -44,7 +44,7 @@
 | `items` | Array (Embedded) | Min 1 item `{ productId, productName, sku, quantity, unitPrice, lineTotal }` | Line items snapshot |
 | `shippingAddress` | Embedded Object | `{ street, city, country, postalCode }` | Delivery address snapshot |
 | `totalAmount` | Number | Required, min `0` (computed by `pre('validate')`) | Order total |
-| `status` | String | Enum (`Placed`, `Processing`, `Shipped`, `Delivered`, `Return Requested`, `Partially Returned`, `Returned`, `Cancelled`) | Order state |
+| `status` | String | Enum (`Pending`, `Placed`, `Processing`, `Shipped`, `Delivered`, `Return Requested`, `Partially Returned`, `Returned`, `Cancelled`), default `'Pending'` | Order state |
 | `paymentMethod` | String | Enum (`Card`, `Cash on Delivery`, `Bank Transfer`) | Payment method |
 | `orderDate` | Date | Default `Date.now` | Order timestamp |
 

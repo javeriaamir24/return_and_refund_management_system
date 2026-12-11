@@ -36,10 +36,12 @@ export default function CustomerDashboardPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const totalSpent = orders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+  const validOrders = orders.filter((o) => o.status !== 'Cancelled');
+  const totalSpent = validOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
   const pendingReturns = returns.filter((r) => r.status === 'Pending').length;
   const completedRefunds = refunds.filter((r) => r.status === 'Completed');
   const totalRefunded = completedRefunds.reduce((sum, r) => sum + (r.amount || 0), 0);
+  const netSpent = Math.max(0, totalSpent - totalRefunded);
 
   return (
     <Layout
@@ -91,7 +93,7 @@ export default function CustomerDashboardPage() {
                 <span className="kpi-icon"><IconShoppingBag size={17} /></span>
               </div>
               <div className="kpi-value">{orders.length}</div>
-              <div className="kpi-sub">Total Spent: ${totalSpent.toFixed(2)}</div>
+              <div className="kpi-sub">Net Spent: ${netSpent.toFixed(2)}</div>
             </div>
 
             <div className="kpi-card stagger-2">

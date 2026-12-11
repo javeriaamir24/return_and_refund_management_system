@@ -96,7 +96,7 @@ const createOrder = async (req, res, next) => {
               items: orderItems,
               shippingAddress: shippingAddress || req.user.address || {},
               totalAmount: Number(totalAmount.toFixed(2)),
-              status: 'Delivered', // Default Delivered so student can immediately demonstrate Return Request flow; Admin can also change statuses
+              status: 'Pending', // Newly placed orders start as Pending; only Admin can update order status
               paymentMethod: paymentMethod || 'Card',
               orderDate: new Date()
             }
@@ -187,6 +187,10 @@ const getOrderById = async (req, res, next) => {
 const updateOrderStatus = async (req, res, next) => {
   try {
     const { status } = req.body;
+    if (!status) {
+      return res.status(400).json({ success: false, message: 'Order status is required.' });
+    }
+
     const order = await Order.findById(req.params.id);
     if (!order) {
       return res.status(404).json({ success: false, message: 'Order not found.' });
