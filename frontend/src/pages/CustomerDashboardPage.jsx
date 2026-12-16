@@ -22,15 +22,22 @@ export default function CustomerDashboardPage() {
   const [orders, setOrders] = useState([]);
   const [returns, setReturns] = useState([]);
   const [refunds, setRefunds] = useState([]);
+  const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    Promise.all([api.getOrders(), api.getReturnRequests(), api.getRefunds()])
-      .then(([ordRes, retRes, refRes]) => {
+    Promise.all([
+      api.getOrders(),
+      api.getReturnRequests(),
+      api.getRefunds(),
+      api.getNotifications()
+    ])
+      .then(([ordRes, retRes, refRes, ntfRes]) => {
         setOrders(ordRes.orders || []);
         setReturns(retRes.returnRequests || []);
         setRefunds(refRes.refunds || []);
+        setNotifications(ntfRes.notifications || []);
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
@@ -237,6 +244,101 @@ export default function CustomerDashboardPage() {
                         <StatusBadge status={ret.status} />
                       </div>
                       <TrackingStepper type="return" status={ret.status} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="grid-2">
+            {/* Refund Status Tracker */}
+            <div className="card animate-fade-in">
+              <div className="card-header">
+                <div>
+                  <div className="card-title">Refund Status Tracker</div>
+                  <div className="card-subtitle">Live payout progress for approved returns</div>
+                </div>
+                <button className="btn btn-secondary btn-sm" onClick={() => navigate('/refunds')}>
+                  View All
+                </button>
+              </div>
+              {refunds.length === 0 ? (
+                <EmptyState
+                  icon={<IconRefund size={22} />}
+                  title="No Refunds Yet"
+                  description="Refunds appear here once your approved returns are processed."
+                />
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  {refunds.slice(0, 3).map((ref) => (
+                    <div
+                      key={ref._id}
+                      style={{
+                        padding: 14,
+                        borderRadius: 'var(--radius-sm)',
+                        backgroundColor: 'var(--bg-surface)',
+                        border: '1px solid var(--border-color)'
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          marginBottom: 10
+                        }}
+                      >
+                        <div>
+                          <span className="mono" style={{ fontWeight: 600 }}>
+                            {ref.refundNumber}
+                          </span>
+                          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                            ${ref.amount.toFixed(2)} &bull; {ref.refundMethod}
+                          </div>
+                        </div>
+                        <StatusBadge status={ref.status} />
+                      </div>
+                      <TrackingStepper type="refund" status={ref.status} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Recent Activities & Notifications */}
+            <div className="card animate-fade-in">
+              <div className="card-header">
+                <div>
+                  <div className="card-title">Recent Activities &amp; Alerts</div>
+                  <div className="card-subtitle">Latest notifications from the system</div>
+                </div>
+                <button
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => navigate('/notifications')}
+                >
+                  Open Inbox
+                </button>
+              </div>
+              {notifications.length === 0 ? (
+                <EmptyState
+                  icon={<IconClock size={22} />}
+                  title="No Recent Activity"
+                  description="Order and return notifications will appear here."
+                />
+              ) : (
+                <div className="timeline">
+                  {notifications.slice(0, 4).map((n) => (
+                    <div className="timeline-item" key={n._id}>
+                      <div style={{ fontWeight: 600, fontSize: 13 }}>
+                        {n.title}{' '}
+                        <span style={{ fontWeight: 400, fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                          &bull; {new Date(n.createdAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                        {n.message}
+                      </div>
                     </div>
                   ))}
                 </div>

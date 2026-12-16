@@ -17,13 +17,16 @@ import {
 
 export default function AdminDashboardPage() {
   const [data, setData] = useState(null);
+  const [recentReturns, setRecentReturns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    api
-      .getDashboardAnalytics()
-      .then((res) => setData(res))
+    Promise.all([api.getDashboardAnalytics(), api.getReturnRequests()])
+      .then(([dashRes, retRes]) => {
+        setData(dashRes);
+        setRecentReturns((retRes.returnRequests || []).slice(0, 5));
+      })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
@@ -189,39 +192,73 @@ export default function AdminDashboardPage() {
         />
       </div>
 
-      {/* Status Summary Table */}
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <div className="card-title">Return Requests by Status</div>
-            <div className="card-subtitle">Summary of return counts and requested refund totals</div>
+      <div className="grid-2">
+        <div className="card">
+          <div className="card-header">
+            <div>
+              <div className="card-title">Return Requests by Status</div>
+              <div className="card-subtitle">Summary of return counts and requested refund totals</div>
+            </div>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Status</th>
+                  <th>Request Count</th>
+                  <th>Total Requested Refund ($)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {p.returnRequestsByStatus.map((row) => (
+                  <tr key={row._id}>
+                    <td>
+                      <StatusBadge status={row._id} />
+                    </td>
+                    <td>
+                      <strong>{row.count}</strong>
+                    </td>
+                    <td>
+                      <strong>${(row.totalRequestedAmount || 0).toFixed(2)}</strong>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Status</th>
-                <th>Request Count</th>
-                <th>Total Requested Refund ($)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {p.returnRequestsByStatus.map((row) => (
-                <tr key={row._id}>
-                  <td>
-                    <StatusBadge status={row._id} />
-                  </td>
-                  <td>
-                    <strong>{row.count}</strong>
-                  </td>
-                  <td>
-                    <strong>${(row.totalRequestedAmount || 0).toFixed(2)}</strong>
-                  </td>
+
+        <div className="card">
+          <div className="card-header">
+            <div>
+              <div className="card-title">Recent Return Requests</div>
+              <div className="card-subtitle">Latest 5 customer return submissions</div>
+            </div>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Return #</th>
+                  <th>Customer</th>
+                  <th>Product</th>
+                  <th>Amount</th>
+                  <th>Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {recentReturns.map((ret) => (
+                  <tr key={ret._id}>
+                    <td className="mono">{ret.returnNumber}</td>
+                    <td>{ret.customerId?.name || 'Customer'}</td>
+                    <td>{ret.productId?.name || 'Product'}</td>
+                    <td><strong>${(ret.requestedRefundAmount || 0).toFixed(2)}</strong></td>
+                    <td><StatusBadge status={ret.status} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </Layout>

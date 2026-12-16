@@ -81,6 +81,17 @@ const returnRequestSchema = new mongoose.Schema(
       trim: true,
       default: ''
     },
+    /**
+     * Embedded Return Evidence Subdocument
+     * Stores optional uploaded photo/receipt proof directly inside the return request.
+     */
+    evidence: {
+      fileName: { type: String, trim: true, default: '' },
+      mimeType: { type: String, trim: true, default: '' },
+      dataUrl: { type: String, default: '' },
+      note: { type: String, trim: true, default: '' },
+      uploadedAt: { type: Date, default: null }
+    },
     status: {
       type: String,
       enum: {

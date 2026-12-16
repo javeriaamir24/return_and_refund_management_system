@@ -189,11 +189,17 @@ async function runTests() {
         productId: createdProductId,
         quantity: 1,
         reason: 'Defective Product',
-        customerComments: 'Scroll wheel squeaks'
+        customerComments: 'Scroll wheel squeaks',
+        evidence: {
+          fileName: 'defect.png',
+          mimeType: 'image/png',
+          dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+        }
       }
     });
     assert.strictEqual(ret1.status, 201);
     assert.strictEqual(ret1.data.updatedProduct.stockQuantity, 9);
+    assert.strictEqual(ret1.data.returnRequest.evidence.fileName, 'defect.png');
     const ret1Id = ret1.data.returnRequest._id;
 
     const ret2 = await apiCall('/returns', {
@@ -355,6 +361,71 @@ async function runTests() {
         'Properly reported REPLICA_SET_REQUIRED instead of faking ACID'
       );
     }
+
+    // 16. Customer Notifications + Admin Activity Logs + Delete Pending Order
+    const notifs = await apiCall('/notifications', { token: customerToken });
+    assert.strictEqual(notifs.status, 200);
+    assert.ok(notifs.data.notifications.length >= 3);
+    const firstNotifId = notifs.data.notifications[0]._id;
+
+    const markOne = await apiCall('/notifications/read', {
+      method: 'PATCH',
+      token: customerToken,
+      body: { notificationId: firstNotifId }
+    });
+    assert.strictEqual(markOne.status, 200);
+
+    const delNotif = await apiCall(`/notifications/${firstNotifId}`, {
+      method: 'DELETE',
+      token: customerToken
+    });
+    assert.strictEqual(delNotif.status, 200);
+    record('Customer Notifications (Fetch, Mark Read, Delete)', `${notifs.data.notifications.length} alerts verified`);
+
+    const actLogs = await apiCall('/notifications/activity-logs', { token: adminToken });
+    assert.strictEqual(actLogs.status, 200);
+    assert.ok(actLogs.data.activityLogs.length > 0);
+    record('Admin Unified Activity Logs', `${actLogs.data.activityLogs.length} events`);
+
+    const tempOrder = await apiCall('/orders', {
+      method: 'POST',
+      token: customerToken,
+      body: { items: [{ productId: createdProductId, quantity: 1 }] }
+    });
+    assert.strictEqual(tempOrder.status, 201);
+    const delOrder = await apiCall(`/orders/${tempOrder.data.order._id}`, {
+      method: 'DELETE',
+      token: customerToken
+    });
+    assert.strictEqual(delOrder.status, 200);
+    record('Delete Pending Order & Restock', tempOrder.data.order.orderNumber);
+
+    // 17. All Modular ADBMS Lab Endpoints
+    const [crudDemo, aggDemo, idxDemo, relDemo, lookupDemo, replDemo, shardDemo, secDemo, bkpDemo] =
+      await Promise.all([
+        apiCall('/adbms/crud-demo', { method: 'POST', token: adminToken }),
+        apiCall('/adbms/aggregations', { token: adminToken }),
+        apiCall('/adbms/indexes', { method: 'POST', token: adminToken, body: { keyword: 'wireless' } }),
+        apiCall('/adbms/relationships', { token: adminToken }),
+        apiCall('/adbms/lookup', { token: adminToken }),
+        apiCall('/adbms/replication', { token: adminToken }),
+        apiCall('/adbms/sharding', { token: adminToken }),
+        apiCall('/adbms/security', { token: adminToken }),
+        apiCall('/adbms/backup', { token: adminToken })
+      ]);
+
+    [crudDemo, aggDemo, idxDemo, relDemo, lookupDemo, replDemo, shardDemo, secDemo, bkpDemo].forEach((r) =>
+      assert.strictEqual(r.status, 200)
+    );
+    assert.strictEqual(crudDemo.data.crudCycle.delete.confirmedRemoved, true);
+    assert.ok(idxDemo.data.textSearchResult.matchedCount >= 1);
+    assert.ok(lookupDemo.data.returnsJoined.rows.length >= 1);
+    assert.ok(lookupDemo.data.refundsJoined.rows.length >= 1);
+    assert.strictEqual(secDemo.data.sampleSafeProjection.passwordHashExposedInNormalQuery, false);
+    record(
+      'All 12 Modular ADBMS Lab Endpoints',
+      `textMatches=${idxDemo.data.textSearchResult.matchedCount}, lookupReturns=${lookupDemo.data.returnsJoined.rows.length}`
+    );
 
     console.log('\nAll executed checks passed:', results.length);
   } finally {

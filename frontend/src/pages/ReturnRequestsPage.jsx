@@ -212,7 +212,7 @@ export default function ReturnRequestsPage() {
                         </div>
                       )}
                       {ret.rejectionReason && (
-                        <div style={{ fontSize: 12, color: '#fda4af', marginTop: 4 }}>
+                        <div style={{ fontSize: 12, color: 'var(--burgundy)', marginTop: 4, fontWeight: 600 }}>
                           Rejected: {ret.rejectionReason}
                         </div>
                       )}
@@ -373,6 +373,28 @@ export default function ReturnRequestsPage() {
                 </div>
               )}
             </div>
+
+            {detailTarget.evidence?.dataUrl && (
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                  Uploaded Return Evidence ({detailTarget.evidence.fileName || 'Attachment'})
+                </div>
+                <div
+                  style={{
+                    padding: 10,
+                    backgroundColor: 'var(--bg-surface)',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: 'var(--radius-sm)'
+                  }}
+                >
+                  <img
+                    src={detailTarget.evidence.dataUrl}
+                    alt={detailTarget.evidence.fileName || 'Return evidence'}
+                    style={{ maxWidth: '100%', maxHeight: 220, borderRadius: 'var(--radius-sm)', display: 'block' }}
+                  />
+                </div>
+              </div>
+            )}
 
             {detailTarget.statusHistory?.length > 0 && (
               <div style={{ marginBottom: 18 }}>

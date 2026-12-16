@@ -63,12 +63,11 @@ export function VerticalBarChart({ title, subtitle, data, labelKey, valueKey, fo
                     width: '100%',
                     maxWidth: 48,
                     height: `${heightPx}px`,
-                    background: 'linear-gradient(180deg, #B83250 0%, #800020 100%)',
-                    border: '1px solid rgba(184, 50, 80, 0.5)',
+                    backgroundColor: idx % 2 === 0 ? '#800020' : '#6F4E37',
+                    border: '1px solid #4A0E1F',
                     borderRadius: '6px 6px 2px 2px',
-                    boxShadow: '0 4px 14px rgba(128, 0, 32, 0.3)',
                     transformOrigin: 'bottom',
-                    animation: `growBarVertical 0.55s cubic-bezier(0.22, 1, 0.36, 1) ${idx * 0.06}s both`
+                    animation: `growBarVertical 0.45s cubic-bezier(0.22, 1, 0.36, 1) ${idx * 0.05}s both`
                   }}
                 />
                 <div
@@ -138,8 +137,9 @@ export function HorizontalBarList({ title, subtitle, data, labelKey, valueKey, s
                   <span
                     style={{
                       fontWeight: 700,
-                      color: 'var(--accent-crimson)',
-                      backgroundColor: 'rgba(128, 0, 32, 0.16)',
+                      color: 'var(--burgundy)',
+                      backgroundColor: 'var(--cream)',
+                      border: '1px solid var(--muted-beige)',
                       padding: '1px 8px',
                       borderRadius: 999,
                       fontSize: 11.5
@@ -162,10 +162,10 @@ export function HorizontalBarList({ title, subtitle, data, labelKey, valueKey, s
                     style={{
                       width: `${widthPct}%`,
                       height: '100%',
-                      background: 'linear-gradient(90deg, #5A0018 0%, #800020 55%, #B83250 100%)',
+                      backgroundColor: idx % 2 === 0 ? '#800020' : '#6F4E37',
                       borderRadius: 999,
                       transformOrigin: 'left',
-                      animation: `growBarHorizontal 0.6s cubic-bezier(0.22, 1, 0.36, 1) ${idx * 0.06}s both`
+                      animation: `growBarHorizontal 0.45s cubic-bezier(0.22, 1, 0.36, 1) ${idx * 0.05}s both`
                     }}
                   />
                 </div>

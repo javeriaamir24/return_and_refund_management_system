@@ -10,6 +10,7 @@ const ReturnRequest = require('../models/ReturnRequest');
 const Refund = require('../models/Refund');
 const RefundLog = require('../models/RefundLog');
 const InventoryLog = require('../models/InventoryLog');
+const Notification = require('../models/Notification');
 
 const { applyValidators } = require('../../database/validators/applyValidators');
 const { ensureAllIndexes } = require('../../database/indexes/ensureIndexes');
@@ -28,7 +29,8 @@ const seedDatabase = async () => {
     'returnRequests',
     'refunds',
     'refundLogs',
-    'inventoryLogs'
+    'inventoryLogs',
+    'notifications'
   ];
   for (const name of collectionsToClear) {
     try {
@@ -562,6 +564,42 @@ const seedDatabase = async () => {
       referenceId: ret3._id,
       performedBy: admin._id,
       note: 'Restocked from approved return RET-2026-0003'
+    }
+  ]);
+
+  // Sample notifications for customers
+  await Notification.create([
+    {
+      userId: customer1._id,
+      title: 'Refund RFD-2026-0001 Completed',
+      message: 'Your refund of $149.99 for RET-2026-0001 has been completed.',
+      type: 'REFUND',
+      relatedId: seededRefunds[0]._id,
+      isRead: true
+    },
+    {
+      userId: customer1._id,
+      title: 'Return RET-2026-0003 Approved',
+      message: 'Your return request for Fitness Smart Watch Pro has been approved and is ready for refund.',
+      type: 'RETURN',
+      relatedId: ret3._id,
+      isRead: false
+    },
+    {
+      userId: customer2._id,
+      title: 'Order ORD-2026-0008 Pending',
+      message: 'Your order ORD-2026-0008 ($90.00) has been placed and is awaiting admin confirmation.',
+      type: 'ORDER',
+      relatedId: orders[7]._id,
+      isRead: false
+    },
+    {
+      userId: customer3._id,
+      title: 'Return RET-2026-0006 Submitted',
+      message: 'Your return request for Studio Condenser USB Microphone is pending review.',
+      type: 'RETURN',
+      relatedId: ret6._id,
+      isRead: false
     }
   ]);
 

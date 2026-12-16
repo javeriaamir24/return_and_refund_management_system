@@ -46,6 +46,7 @@ export const api = {
   getOrders: (params = '') => request(`/orders${params}`),
   updateOrderStatus: (id, status) =>
     request(`/orders/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  deleteOrder: (id) => request(`/orders/${id}`, { method: 'DELETE' }),
 
   // Returns
   createReturnRequest: (payload) =>
@@ -63,16 +64,33 @@ export const api = {
   updateRefundStatus: (id, payload) =>
     request(`/refunds/${id}/status`, { method: 'PATCH', body: JSON.stringify(payload) }),
 
-  // Analytics & ADBMS Lab
+  // Notifications & Activity Logs
+  getNotifications: () => request('/notifications'),
+  markNotificationsRead: (notificationId = null) =>
+    request('/notifications/read', { method: 'PATCH', body: JSON.stringify({ notificationId }) }),
+  deleteNotification: (id) => request(`/notifications/${id}`, { method: 'DELETE' }),
+  getActivityLogs: () => request('/notifications/activity-logs'),
+
+  // Analytics & ADBMS Lab (12 Concepts + Query Console)
   getDashboardAnalytics: () => request('/analytics/dashboard'),
   getAdbmsOverview: () => request('/adbms/overview'),
+  runCrudDemo: () => request('/adbms/crud-demo', { method: 'POST', body: JSON.stringify({}) }),
+  getAggregationsDemo: () => request('/adbms/aggregations'),
+  runIndexingDemo: (keyword = 'wireless') =>
+    request('/adbms/indexes', { method: 'POST', body: JSON.stringify({ keyword }) }),
   runExplainDemo: (payload) =>
     request('/adbms/explain', { method: 'POST', body: JSON.stringify(payload) }),
   runTransactionDemo: (payload) =>
     request('/adbms/transaction-demo', { method: 'POST', body: JSON.stringify(payload) }),
+  getRelationshipsDemo: () => request('/adbms/relationships'),
+  getLookupDemo: () => request('/adbms/lookup'),
   getMongoViews: () => request('/adbms/views'),
   testSchemaValidation: () =>
     request('/adbms/schema-validation-test', { method: 'POST', body: JSON.stringify({}) }),
+  getReplicationDemo: () => request('/adbms/replication'),
+  getShardingDemo: () => request('/adbms/sharding'),
+  getSecurityDemo: () => request('/adbms/security'),
+  getBackupDemo: () => request('/adbms/backup'),
   getFileOrganizationSim: () => request('/adbms/file-organization-sim'),
   runQueryPlayground: (payload) =>
     request('/adbms/query-playground', { method: 'POST', body: JSON.stringify(payload) })

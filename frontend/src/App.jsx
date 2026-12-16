@@ -4,16 +4,17 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import LoadingState from './components/LoadingState';
 import LoginPage from './pages/LoginPage';
 import CustomerDashboardPage from './pages/CustomerDashboardPage';
+import CustomerOrdersPage from './pages/CustomerOrdersPage';
+import CustomerNotificationsPage from './pages/CustomerNotificationsPage';
 import CustomerProfilePage from './pages/CustomerProfilePage';
 import ProductsCatalogPage from './pages/ProductsCatalogPage';
-import CustomerOrdersPage from './pages/CustomerOrdersPage';
 import ReturnRequestsPage from './pages/ReturnRequestsPage';
 import RefundsPage from './pages/RefundsPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 import AdminOrdersPage from './pages/AdminOrdersPage';
 import AdminProductsPage from './pages/AdminProductsPage';
 import AdminCustomersPage from './pages/AdminCustomersPage';
-import AdbmsLabPage from './pages/AdbmsLabPage';
+import AdminActivityLogsPage from './pages/AdminActivityLogsPage';
 
 function ProtectedRoute({ children, allowedRoles }) {
   const { user, loading } = useAuth();
@@ -96,6 +97,14 @@ export default function App() {
             }
           />
           <Route
+            path="/notifications"
+            element={
+              <ProtectedRoute allowedRoles={['customer']}>
+                <CustomerNotificationsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/profile"
             element={
               <ProtectedRoute allowedRoles={['customer']}>
@@ -154,10 +163,10 @@ export default function App() {
             }
           />
           <Route
-            path="/admin/adbms-lab"
+            path="/admin/activity-logs"
             element={
               <ProtectedRoute allowedRoles={['admin']}>
-                <AdbmsLabPage />
+                <AdminActivityLogsPage />
               </ProtectedRoute>
             }
           />

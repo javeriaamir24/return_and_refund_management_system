@@ -75,8 +75,9 @@ const productSchema = new mongoose.Schema(
   }
 );
 
-// Single-field index on category and compound index on category + price
+// Single-field index on category, compound index on category + price, and text index for search
 productSchema.index({ category: 1 });
 productSchema.index({ category: 1, price: 1 });
+productSchema.index({ name: 'text', description: 'text', category: 'text' });
 
 module.exports = mongoose.model('Product', productSchema);

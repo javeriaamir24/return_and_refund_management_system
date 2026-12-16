@@ -6,7 +6,7 @@ import TrackingStepper from '../components/TrackingStepper';
 import EmptyState from '../components/EmptyState';
 import LoadingState from '../components/LoadingState';
 import { api } from '../services/api';
-import { IconClose, IconPlus, IconReturn, IconSearch, IconShoppingBag } from '../components/Icons';
+import { IconClose, IconEye, IconPlus, IconReturn, IconSearch, IconShoppingBag } from '../components/Icons';
 
 const RETURN_REASONS = [
   'Defective Product',
@@ -25,12 +25,14 @@ export default function CustomerOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [detailOrder, setDetailOrder] = useState(null);
   const [selectedReturnTarget, setSelectedReturnTarget] = useState(null);
   const [submittingReturn, setSubmittingReturn] = useState(false);
   const [returnForm, setReturnForm] = useState({
     quantity: 1,
     reason: RETURN_REASONS[0],
-    customerComments: ''
+    customerComments: '',
+    evidence: null
   });
   const [feedback, setFeedback] = useState(null);
 
@@ -56,8 +58,47 @@ export default function CustomerOrdersPage() {
     setReturnForm({
       quantity: 1,
       reason: RETURN_REASONS[0],
-      customerComments: ''
+      customerComments: '',
+      evidence: null
     });
+  };
+
+  const handleEvidenceFile = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) {
+      setReturnForm((prev) => ({ ...prev, evidence: null }));
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setFeedback({ type: 'error', text: 'Evidence file must be 2MB or smaller.' });
+      e.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setReturnForm((prev) => ({
+        ...prev,
+        evidence: {
+          fileName: file.name,
+          mimeType: file.type,
+          dataUrl: String(reader.result || ''),
+          note: 'Customer uploaded return evidence'
+        }
+      }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleDeletePendingOrder = async (order) => {
+    setFeedback(null);
+    try {
+      const res = await api.deleteOrder(order._id);
+      setFeedback({ type: 'success', text: res.message });
+      setDetailOrder(null);
+      loadOrders();
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message });
+    }
   };
 
   const submitReturnRequest = async (e) => {
@@ -72,7 +113,8 @@ export default function CustomerOrdersPage() {
         productId: selectedReturnTarget.item.productId,
         quantity: Number(returnForm.quantity),
         reason: returnForm.reason,
-        customerComments: returnForm.customerComments
+        customerComments: returnForm.customerComments,
+        evidence: returnForm.evidence
       });
 
       setSelectedReturnTarget(null);
@@ -205,10 +247,29 @@ export default function CustomerOrdersPage() {
                     </div>
                   </div>
 
-                  <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Order Total</div>
-                    <div style={{ fontSize: 20, fontWeight: 700 }}>
-                      ${order.totalAmount.toFixed(2)}
+                  <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+                    <div>
+                      <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Order Total</div>
+                      <div style={{ fontSize: 20, fontWeight: 700 }}>
+                        ${order.totalAmount.toFixed(2)}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setDetailOrder(order)}
+                      >
+                        <IconEye size={14} />
+                        Details
+                      </button>
+                      {order.status === 'Pending' && (
+                        <button
+                          className="btn btn-danger btn-sm"
+                          onClick={() => handleDeletePendingOrder(order)}
+                        >
+                          Cancel Order
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -341,6 +402,21 @@ export default function CustomerOrdersPage() {
                 />
               </div>
 
+              <div className="form-group">
+                <label>Upload Return Evidence (Optional Photo / Receipt, max 2MB)</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="form-control"
+                  onChange={handleEvidenceFile}
+                />
+                {returnForm.evidence?.fileName && (
+                  <div style={{ fontSize: 12, color: 'var(--mocha)', marginTop: 6 }}>
+                    Attached: <strong>{returnForm.evidence.fileName}</strong>
+                  </div>
+                )}
+              </div>
+
               <div
                 style={{
                   display: 'flex',
@@ -370,6 +446,90 @@ export default function CustomerOrdersPage() {
                 </div>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Order Details Modal */}
+      {detailOrder && (
+        <div className="modal-backdrop" onClick={() => setDetailOrder(null)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <h3 className="modal-title mono">{detailOrder.orderNumber}</h3>
+                  <StatusBadge status={detailOrder.status} />
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
+                  Placed on {new Date(detailOrder.orderDate).toLocaleString()} &bull;{' '}
+                  {detailOrder.paymentMethod}
+                </div>
+              </div>
+              <button className="btn btn-ghost btn-sm" onClick={() => setDetailOrder(null)}>
+                <IconClose size={18} />
+              </button>
+            </div>
+
+            <div style={{ marginBottom: 16 }}>
+              <TrackingStepper type="order" status={detailOrder.status} />
+            </div>
+
+            <div
+              style={{
+                padding: 12,
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-color)',
+                borderRadius: 'var(--radius-sm)',
+                marginBottom: 14
+              }}
+            >
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--mocha)', marginBottom: 4 }}>
+                Shipping Address (Embedded Snapshot)
+              </div>
+              <div style={{ fontSize: 13 }}>
+                {[
+                  detailOrder.shippingAddress?.street,
+                  detailOrder.shippingAddress?.city,
+                  detailOrder.shippingAddress?.country,
+                  detailOrder.shippingAddress?.postalCode
+                ]
+                  .filter(Boolean)
+                  .join(', ') || 'Default profile address'}
+              </div>
+            </div>
+
+            <div className="table-wrap" style={{ marginBottom: 16 }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>SKU</th>
+                    <th>Product</th>
+                    <th>Qty</th>
+                    <th>Unit Price</th>
+                    <th>Line Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {detailOrder.items.map((item, i) => (
+                    <tr key={i}>
+                      <td className="mono">{item.sku}</td>
+                      <td>{item.productName}</td>
+                      <td>{item.quantity}</td>
+                      <td>${item.unitPrice.toFixed(2)}</td>
+                      <td><strong>${item.lineTotal.toFixed(2)}</strong></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ fontSize: 15, fontWeight: 700 }}>
+                Total: <span style={{ color: 'var(--burgundy)' }}>${detailOrder.totalAmount.toFixed(2)}</span>
+              </div>
+              <button className="btn btn-secondary" onClick={() => setDetailOrder(null)}>
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -2,6 +2,7 @@ const Order = require('../models/Order');
 const Product = require('../models/Product');
 const ReturnRequest = require('../models/ReturnRequest');
 const InventoryLog = require('../models/InventoryLog');
+const Notification = require('../models/Notification');
 const { runWithAcidTransaction } = require('../services/transactionService');
 
 const generateReturnNumber = async (session) => {
@@ -18,13 +19,20 @@ const generateReturnNumber = async (session) => {
  */
 const createReturnRequest = async (req, res, next) => {
   try {
-    const { orderId, productId, quantity, reason, customerComments } = req.body;
+    const { orderId, productId, quantity, reason, customerComments, evidence } = req.body;
     const reqQty = Number(quantity);
 
     if (!orderId || !productId || !reason || !Number.isInteger(reqQty) || reqQty < 1) {
       return res.status(400).json({
         success: false,
         message: 'orderId, productId, reason, and positive integer quantity are required.'
+      });
+    }
+
+    if (evidence?.dataUrl && evidence.dataUrl.length > 2.8 * 1024 * 1024) {
+      return res.status(400).json({
+        success: false,
+        message: 'Return evidence file is too large. Maximum allowed size is 2MB.'
       });
     }
 
@@ -108,6 +116,15 @@ const createReturnRequest = async (req, res, next) => {
               quantity: reqQty,
               reason,
               customerComments: customerComments || '',
+              evidence: evidence && evidence.dataUrl
+                ? {
+                    fileName: evidence.fileName || 'evidence',
+                    mimeType: evidence.mimeType || 'image/png',
+                    dataUrl: evidence.dataUrl,
+                    note: evidence.note || '',
+                    uploadedAt: new Date()
+                  }
+                : undefined,
               status: 'Pending',
               restockItem: true,
               isRestocked: true,
@@ -163,6 +180,19 @@ const createReturnRequest = async (req, res, next) => {
             timestamp: new Date().toISOString()
           });
         }
+
+        await Notification.create(
+          [
+            {
+              userId: order.customerId,
+              title: `Return ${returnNumber} Submitted`,
+              message: `Your return request for ${product.name} (x${reqQty}) has been submitted and stock was updated.`,
+              type: 'RETURN',
+              relatedId: returnRequest._id
+            }
+          ],
+          opts
+        );
 
         return { returnRequest, updatedProduct: product };
       }
@@ -347,6 +377,19 @@ const approveReturnRequest = async (req, res, next) => {
 
         await ret.save(opts);
 
+        await Notification.create(
+          [
+            {
+              userId: ret.customerId,
+              title: `Return ${ret.returnNumber} Approved`,
+              message: `Your return request for $${ret.requestedRefundAmount.toFixed(2)} has been approved and is ready for refund.`,
+              type: 'RETURN',
+              relatedId: ret._id
+            }
+          ],
+          opts
+        );
+
         steps.push({
           step: 'RETURN_APPROVED',
           detail: `Updated return request ${ret.returnNumber} to 'Approved'.`,
@@ -448,6 +491,19 @@ const rejectReturnRequest = async (req, res, next) => {
         }
 
         await ret.save(opts);
+
+        await Notification.create(
+          [
+            {
+              userId: ret.customerId,
+              title: `Return ${ret.returnNumber} Rejected`,
+              message: `Your return request was rejected. Reason: ${ret.rejectionReason}`,
+              type: 'RETURN',
+              relatedId: ret._id
+            }
+          ],
+          opts
+        );
 
         steps.push({
           step: 'RETURN_REJECTED',

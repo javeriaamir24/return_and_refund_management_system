@@ -113,6 +113,36 @@ const validators = {
         newStock: { bsonType: ['int', 'long'], minimum: 0 }
       }
     }
+  },
+  refundLogs: {
+    $jsonSchema: {
+      bsonType: 'object',
+      required: ['refundId', 'returnRequestId', 'orderId', 'customerId', 'performedBy', 'action', 'amount', 'newStatus', 'message'],
+      properties: {
+        refundId: { bsonType: 'objectId' },
+        returnRequestId: { bsonType: 'objectId' },
+        orderId: { bsonType: 'objectId' },
+        customerId: { bsonType: 'objectId' },
+        performedBy: { bsonType: 'objectId' },
+        action: { enum: ['REFUND_ISSUED', 'REFUND_STATUS_UPDATED'] },
+        amount: { bsonType: ['double', 'int', 'long', 'decimal'], minimum: 0 },
+        newStatus: { bsonType: 'string' },
+        message: { bsonType: 'string', minLength: 3 }
+      }
+    }
+  },
+  notifications: {
+    $jsonSchema: {
+      bsonType: 'object',
+      required: ['userId', 'title', 'message', 'type'],
+      properties: {
+        userId: { bsonType: 'objectId' },
+        title: { bsonType: 'string', minLength: 2 },
+        message: { bsonType: 'string', minLength: 2 },
+        type: { enum: ['ORDER', 'RETURN', 'REFUND', 'SYSTEM'] },
+        isRead: { bsonType: 'bool' }
+      }
+    }
   }
 };
 

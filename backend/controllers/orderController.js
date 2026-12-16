@@ -1,7 +1,9 @@
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const InventoryLog = require('../models/InventoryLog');
+const Notification = require('../models/Notification');
 const { runWithAcidTransaction } = require('../services/transactionService');
+const { deletePendingOrderIfAllowed } = require('../database/crud/delete');
 
 /**
  * Helper to generate sequential-looking unique order numbers like ORD-2026-0009
@@ -117,9 +119,21 @@ const createOrder = async (req, res, next) => {
         }));
 
         await InventoryLog.insertMany(logsWithOrderRef, opts);
+        await Notification.create(
+          [
+            {
+              userId: req.user._id,
+              title: `Order ${order.orderNumber} Placed`,
+              message: `Your order for $${order.totalAmount.toFixed(2)} has been placed and is currently Pending review.`,
+              type: 'ORDER',
+              relatedId: order._id
+            }
+          ],
+          opts
+        );
         steps.push({
           step: 'INVENTORY_DEDUCTED_AND_LOGGED',
-          detail: `Deducted stock for ${orderItems.length} item(s) and recorded inventoryLogs.`,
+          detail: `Deducted stock for ${orderItems.length} item(s), logged inventoryLogs, and notified customer.`,
           timestamp: new Date().toISOString()
         });
 
@@ -199,6 +213,14 @@ const updateOrderStatus = async (req, res, next) => {
     order.status = status;
     await order.save();
 
+    await Notification.create({
+      userId: order.customerId,
+      title: `Order ${order.orderNumber} ${status}`,
+      message: `Your order status was updated to ${status}.`,
+      type: 'ORDER',
+      relatedId: order._id
+    });
+
     res.json({
       success: true,
       message: `Order status updated to ${status}.`,
@@ -209,9 +231,56 @@ const updateOrderStatus = async (req, res, next) => {
   }
 };
 
+/**
+ * DELETE /api/orders/:id
+ * Safely deletes a Pending order (with no return requests) and restocks its items.
+ */
+const deleteOrder = async (req, res, next) => {
+  try {
+    const order = await Order.findById(req.params.id);
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found.' });
+    }
+
+    const result = await deletePendingOrderIfAllowed(req.params.id, req.user);
+    if (!result.deleted) {
+      return res.status(400).json({ success: false, message: result.reason });
+    }
+
+    // Restock items from deleted Pending order
+    for (const item of order.items) {
+      const product = await Product.findById(item.productId);
+      if (product) {
+        const previousStock = product.stockQuantity;
+        product.stockQuantity += item.quantity;
+        await product.save();
+        await InventoryLog.create({
+          productId: product._id,
+          changeType: 'ADMIN_ADJUSTMENT',
+          quantityChange: item.quantity,
+          previousStock,
+          newStock: product.stockQuantity,
+          referenceType: 'Order',
+          referenceId: order._id,
+          performedBy: req.user._id,
+          note: `Restocked from deleted pending order ${order.orderNumber}`
+        });
+      }
+    }
+
+    res.json({
+      success: true,
+      message: `Pending order ${result.orderNumber} deleted and stock restored.`
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   createOrder,
   getOrders,
   getOrderById,
-  updateOrderStatus
+  updateOrderStatus,
+  deleteOrder
 };

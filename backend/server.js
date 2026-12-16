@@ -2,7 +2,7 @@ const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
 
-const { connectDB, getTopologyStatus } = require('./config/db');
+const { connectDB, getTopologyStatus } = require('./config/database');
 const { errorHandler } = require('./middleware/errorMiddleware');
 
 const authRoutes = require('./routes/authRoutes');
@@ -12,12 +12,13 @@ const returnRoutes = require('./routes/returnRoutes');
 const refundRoutes = require('./routes/refundRoutes');
 const analyticsRoutes = require('./routes/analyticsRoutes');
 const adbmsRoutes = require('./routes/adbmsRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
 
 const app = express();
 
 // Core middleware
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '4mb' }));
 
 // Health check endpoint (also reports MongoDB topology)
 app.get('/api/health', async (req, res) => {
@@ -37,6 +38,7 @@ app.use('/api/returns', returnRoutes);
 app.use('/api/refunds', refundRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/adbms', adbmsRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Fallback 404 handler
 app.use((req, res) => {

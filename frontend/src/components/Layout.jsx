@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { api } from '../services/api';
 import {
+  IconActivity,
+  IconBell,
   IconBox,
   IconDashboard,
-  IconDatabase,
   IconLogOut,
   IconMenu,
   IconRefund,
@@ -18,8 +20,17 @@ import {
 export default function Layout({ title, subtitle, children }) {
   const { user, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
 
   const isAdmin = user?.role === 'admin';
+
+  useEffect(() => {
+    if (!user || isAdmin) return;
+    api
+      .getNotifications()
+      .then((res) => setUnreadCount(res.unreadCount || 0))
+      .catch(() => {});
+  }, [user, isAdmin]);
 
   const customerLinks = [
     { to: '/dashboard', label: 'Dashboard', icon: <IconDashboard size={17} /> },
@@ -27,6 +38,12 @@ export default function Layout({ title, subtitle, children }) {
     { to: '/orders', label: 'My Orders', icon: <IconShoppingBag size={17} /> },
     { to: '/returns', label: 'Return Requests', icon: <IconReturn size={17} /> },
     { to: '/refunds', label: 'Refund Tracking', icon: <IconRefund size={17} /> },
+    {
+      to: '/notifications',
+      label: 'Notifications',
+      icon: <IconBell size={17} />,
+      badge: unreadCount > 0 ? unreadCount : null
+    },
     { to: '/profile', label: 'My Profile', icon: <IconUser size={17} /> }
   ];
 
@@ -36,11 +53,8 @@ export default function Layout({ title, subtitle, children }) {
     { to: '/admin/refunds', label: 'Refund Management', icon: <IconRefund size={17} /> },
     { to: '/admin/orders', label: 'All Orders', icon: <IconShoppingBag size={17} /> },
     { to: '/admin/products', label: 'Products & Inventory', icon: <IconBox size={17} /> },
-    { to: '/admin/customers', label: 'Customers Directory', icon: <IconUsers size={17} /> }
-  ];
-
-  const diagnosticLinks = [
-    { to: '/admin/adbms-lab', label: 'Database & System Lab', icon: <IconDatabase size={17} /> }
+    { to: '/admin/customers', label: 'Customers Directory', icon: <IconUsers size={17} /> },
+    { to: '/admin/activity-logs', label: 'Activity Logs', icon: <IconActivity size={17} /> }
   ];
 
   const links = isAdmin ? adminLinks : customerLinks;
@@ -53,7 +67,6 @@ export default function Layout({ title, subtitle, children }) {
 
   return (
     <div className="app-shell">
-      {/* Mobile Sidebar Backdrop */}
       <div
         className={`sidebar-backdrop ${sidebarOpen ? 'open' : ''}`}
         onClick={() => setSidebarOpen(false)}
@@ -66,7 +79,7 @@ export default function Layout({ title, subtitle, children }) {
           </div>
           <div>
             <h1>Return &amp; Refund</h1>
-            <span>Commerce Operations</span>
+            <span>ADBMS Operations</span>
           </div>
         </div>
 
@@ -81,29 +94,13 @@ export default function Layout({ title, subtitle, children }) {
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
             >
-              {link.icon}
-              <span>{link.label}</span>
+              <span className="nav-link-inner">
+                {link.icon}
+                <span>{link.label}</span>
+              </span>
+              {link.badge ? <span className="nav-count-pill">{link.badge}</span> : null}
             </NavLink>
           ))}
-
-          {isAdmin && (
-            <>
-              <div className="nav-section-label" style={{ marginTop: 10 }}>
-                Diagnostics
-              </div>
-              {diagnosticLinks.map((link) => (
-                <NavLink
-                  key={link.to}
-                  to={link.to}
-                  onClick={() => setSidebarOpen(false)}
-                  className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-                >
-                  {link.icon}
-                  <span>{link.label}</span>
-                </NavLink>
-              ))}
-            </>
-          )}
         </nav>
 
         <div className="sidebar-footer">
@@ -142,6 +139,7 @@ export default function Layout({ title, subtitle, children }) {
           </div>
 
           <div className="topbar-meta">
+            <span className="badge badge-neutral badge-hide-sm">MongoDB: return_refund_db</span>
             <span className="badge badge-dark">
               <IconShield size={12} />
               {isAdmin ? 'Administrator' : 'Customer Account'}

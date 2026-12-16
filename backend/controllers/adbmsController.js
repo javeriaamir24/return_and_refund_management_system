@@ -1,16 +1,48 @@
 const mongoose = require('mongoose');
 const Product = require('../models/Product');
-const Order = require('../models/Order');
-const ReturnRequest = require('../models/ReturnRequest');
-const Refund = require('../models/Refund');
-const User = require('../models/User');
 const InventoryLog = require('../models/InventoryLog');
-const { getTopologyStatus } = require('../config/db');
-const { runWithAcidTransaction } = require('../services/transactionService');
+const Notification = require('../models/Notification');
+const { getTopologyStatus } = require('../config/database');
+
+const { insertNotification } = require('../database/crud/insert');
+const { findOrders, findReturnRequests } = require('../database/crud/find');
+const { markNotificationsRead } = require('../database/crud/update');
+const { deleteNotificationById } = require('../database/crud/delete');
+
+const { getSalesAggregation } = require('../database/aggregation/salesAggregation');
+const {
+  getRefundSummaryAggregation,
+  getMonthlyRefundReport
+} = require('../database/aggregation/refundAggregation');
+const {
+  getReturnsByStatus,
+  getReturnedOrdersCount,
+  getMostReturnedProducts
+} = require('../database/aggregation/returnAnalytics');
+
+const { ensureAllIndexes, runTextIndexSearch } = require('../database/indexing/indexes');
+const { runWithAcidTransaction } = require('../database/transactions/refundTransaction');
+const { inspectEmbeddedDocuments } = require('../database/relationships/embeddedDocuments');
+const { inspectReferencedDocuments } = require('../database/relationships/referencedDocuments');
+const {
+  getReturnsWithCustomerAndOrderLookup,
+  getRefundsWithReturnLookup
+} = require('../database/lookup/returnLookup');
+const {
+  getValidationRulesSummary,
+  testNativeValidationRejection
+} = require('../database/validation/schemaValidation');
+const { inspectReplicationStatus } = require('../database/replication/replicaSet');
+const { inspectShardingArchitecture } = require('../database/sharding/sharding');
+const {
+  compareIndexedVsUnindexedExplain,
+  runPaginatedOrdersQuery
+} = require('../database/optimization/queryOptimization');
+const { inspectSecurityPosture } = require('../database/security/databaseSecurity');
+const { getBackupRecoveryGuide } = require('../database/backup/backupRecovery');
 
 /**
  * GET /api/adbms/overview (Admin)
- * Returns MongoDB topology, collection counts, and live indexes for all 6 collections.
  */
 const getAdbmsOverview = async (req, res, next) => {
   try {
@@ -23,7 +55,8 @@ const getAdbmsOverview = async (req, res, next) => {
       'returnRequests',
       'refunds',
       'refundLogs',
-      'inventoryLogs'
+      'inventoryLogs',
+      'notifications'
     ];
 
     const collectionStats = [];
@@ -42,10 +75,100 @@ const getAdbmsOverview = async (req, res, next) => {
       });
     }
 
+    res.json({ success: true, topology, collectionStats });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/adbms/crud-demo (Admin)
+ * Runs safe live Create -> Read -> Update -> Delete on a temporary sandbox Notification
+ * plus reads live Orders and ReturnRequests. Never alters production orders/users.
+ */
+const runCrudDemo = async (req, res, next) => {
+  try {
+    const inserted = await insertNotification({
+      userId: req.user._id,
+      title: 'ADBMS CRUD Demo Record',
+      message: 'Temporary document inserted to demonstrate Create, Read, Update, and Delete.',
+      type: 'SYSTEM'
+    });
+
+    const foundBeforeUpdate = await Notification.findById(inserted._id).lean();
+    const updated = await markNotificationsRead(req.user._id, inserted._id);
+    const deleted = await deleteNotificationById(inserted._id, req.user._id);
+
+    const [recentOrders, recentReturns] = await Promise.all([
+      findOrders({}, 3),
+      findReturnRequests({}, 3)
+    ]);
+
     res.json({
       success: true,
-      topology,
-      collectionStats
+      crudCycle: {
+        insert: { _id: inserted._id, title: inserted.title, isRead: inserted.isRead },
+        find: { _id: foundBeforeUpdate?._id, isRead: foundBeforeUpdate?.isRead },
+        update: { _id: updated?._id, isRead: updated?.isRead },
+        delete: { deletedId: deleted?._id, confirmedRemoved: Boolean(deleted) }
+      },
+      sampleReads: {
+        ordersCountReturned: recentOrders.length,
+        returnsCountReturned: recentReturns.length,
+        latestOrderNumbers: recentOrders.map((o) => `${o.orderNumber} (${o.status})`),
+        latestReturnNumbers: recentReturns.map((r) => `${r.returnNumber} (${r.status})`)
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/adbms/aggregations (Admin)
+ */
+const getAggregationDemos = async (req, res, next) => {
+  try {
+    const [sales, refundSummary, monthlyRefunds, returnsByStatus, returnedOrders, topProducts] =
+      await Promise.all([
+        getSalesAggregation(),
+        getRefundSummaryAggregation(),
+        getMonthlyRefundReport(),
+        getReturnsByStatus(),
+        getReturnedOrdersCount(),
+        getMostReturnedProducts(5)
+      ]);
+
+    res.json({
+      success: true,
+      pipelines: {
+        salesAggregation: sales,
+        refundSummaryAggregation: refundSummary,
+        monthlyRefundReport: monthlyRefunds,
+        returnsByStatus,
+        returnedOrdersCount: returnedOrders,
+        mostReturnedProducts: topProducts
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/adbms/indexes (Admin)
+ * Ensures all indexes (Single, Compound, Unique, Text) and runs a live Text Index search.
+ */
+const runIndexingDemo = async (req, res, next) => {
+  try {
+    const { keyword = 'wireless' } = req.body || {};
+    const indexesByCollection = await ensureAllIndexes(mongoose.connection.db);
+    const textSearchResult = await runTextIndexSearch(keyword);
+
+    res.json({
+      success: true,
+      textSearchResult,
+      indexesByCollection
     });
   } catch (error) {
     next(error);
@@ -54,80 +177,20 @@ const getAdbmsOverview = async (req, res, next) => {
 
 /**
  * POST /api/adbms/explain (Admin)
- * Executes real MongoDB explain('executionStats') comparing:
- * 1. Unindexed Full Collection Scan (COLLSCAN via hint $natural)
- * 2. Indexed Scan (IXSCAN using compound index)
+ * Compares COLLSCAN vs IXSCAN using explain("executionStats") and runs paginated query.
  */
 const runExplainDemo = async (req, res, next) => {
   try {
-    const { target = 'returnRequests', status = 'Pending' } = req.body;
-    const db = mongoose.connection.db;
-
-    let queryObj = { status };
-    let sortObj = { createdAt: -1 };
-    let indexHint = { status: 1, createdAt: -1 };
-    let collectionName = 'returnRequests';
-
-    if (target === 'products') {
-      collectionName = 'products';
-      queryObj = { category: 'Electronics', price: { $gte: 50 } };
-      sortObj = { price: 1 };
-      indexHint = { category: 1, price: 1 };
-    } else if (target === 'orders') {
-      collectionName = 'orders';
-      queryObj = { status: 'Delivered' };
-      sortObj = { orderDate: -1 };
-      indexHint = { status: 1 };
-    }
-
-    const col = db.collection(collectionName);
-
-    const [collScanExplain, indexScanExplain] = await Promise.all([
-      col.find(queryObj).sort(sortObj).hint({ $natural: 1 }).explain('executionStats'),
-      col.find(queryObj).sort(sortObj).hint(indexHint).explain('executionStats')
+    const { target = 'returnRequests', status = 'Pending', page = 1, limit = 4 } = req.body || {};
+    const [explainComparison, paginatedOrders] = await Promise.all([
+      compareIndexedVsUnindexedExplain({ target, status }),
+      runPaginatedOrdersQuery({ page, limit })
     ]);
-
-    const collectStages = (node, list = []) => {
-      if (!node || typeof node !== 'object') return list;
-      if (node.stage) list.push(node.stage);
-      if (node.inputStage) collectStages(node.inputStage, list);
-      if (Array.isArray(node.inputStages)) {
-        node.inputStages.forEach((child) => collectStages(child, list));
-      }
-      return list;
-    };
-
-    const extractStats = (exp) => {
-      const stats = exp.executionStats || {};
-      const plan = exp.queryPlanner?.winningPlan || {};
-      const stages = collectStages(plan);
-      const scanStage = stages.includes('IXSCAN')
-        ? 'IXSCAN'
-        : stages.includes('COLLSCAN')
-        ? 'COLLSCAN'
-        : plan.stage || 'UNKNOWN';
-
-      return {
-        winningStage: plan.stage || 'UNKNOWN',
-        scanStage,
-        stagesPipeline: stages.join(' <- '),
-        usedInMemorySort: stages.includes('SORT'),
-        winningPlan: plan,
-        nReturned: stats.nReturned ?? 0,
-        executionTimeMillis: stats.executionTimeMillis ?? 0,
-        totalKeysExamined: stats.totalKeysExamined ?? 0,
-        totalDocsExamined: stats.totalDocsExamined ?? 0
-      };
-    };
 
     res.json({
       success: true,
-      collection: collectionName,
-      query: queryObj,
-      sort: sortObj,
-      indexUsed: indexHint,
-      collectionScan: extractStats(collScanExplain),
-      indexedScan: extractStats(indexScanExplain)
+      ...explainComparison,
+      paginatedOrders
     });
   } catch (error) {
     next(error);
@@ -136,10 +199,9 @@ const runExplainDemo = async (req, res, next) => {
 
 /**
  * POST /api/adbms/transaction-demo (Admin)
- * Demonstrates real MongoDB multi-document ACID transaction (COMMIT vs ABORT/ROLLBACK).
  */
 const runTransactionDemo = async (req, res) => {
-  const { simulateFailure = false } = req.body;
+  const { simulateFailure = false } = req.body || {};
 
   const productBefore = await Product.findOne().sort({ createdAt: 1 });
   if (!productBefore) {
@@ -194,7 +256,9 @@ const runTransactionDemo = async (req, res) => {
             detail: 'Simulated crash/constraint error mid-transaction before commit!',
             timestamp: new Date().toISOString()
           });
-          const err = new Error('Simulated mid-transaction failure to demonstrate ACID Atomicity & Rollback.');
+          const err = new Error(
+            'Simulated mid-transaction failure to demonstrate ACID Atomicity & Rollback.'
+          );
           err.statusCode = 409;
           throw err;
         }
@@ -236,8 +300,37 @@ const runTransactionDemo = async (req, res) => {
 };
 
 /**
+ * GET /api/adbms/relationships (Admin)
+ */
+const getRelationshipsDemo = async (req, res, next) => {
+  try {
+    const [embedded, referenced] = await Promise.all([
+      inspectEmbeddedDocuments(),
+      inspectReferencedDocuments()
+    ]);
+    res.json({ success: true, embedded, referenced });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/adbms/lookup (Admin)
+ */
+const getLookupDemo = async (req, res, next) => {
+  try {
+    const [returnsJoined, refundsJoined] = await Promise.all([
+      getReturnsWithCustomerAndOrderLookup(10),
+      getRefundsWithReturnLookup(10)
+    ]);
+    res.json({ success: true, returnsJoined, refundsJoined });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
  * GET /api/adbms/views (Admin)
- * Queries the 3 native MongoDB Views created in return_refund_db.
  */
 const queryMongoViews = async (req, res, next) => {
   try {
@@ -253,11 +346,9 @@ const queryMongoViews = async (req, res, next) => {
 
     const viewsData = {};
     for (const vName of viewNames) {
-      if (names.includes(vName)) {
-        viewsData[vName] = await db.collection(vName).find().limit(20).toArray();
-      } else {
-        viewsData[vName] = [];
-      }
+      viewsData[vName] = names.includes(vName)
+        ? await db.collection(vName).find().limit(20).toArray()
+        : [];
     }
 
     res.json({
@@ -272,48 +363,77 @@ const queryMongoViews = async (req, res, next) => {
 
 /**
  * POST /api/adbms/schema-validation-test (Admin)
- * Attempts to insert an invalid document directly into MongoDB (bypassing Mongoose)
- * to prove MongoDB's native $jsonSchema validator blocks bad data at the database level.
  */
-const testSchemaValidation = async (req, res) => {
-  const db = mongoose.connection.db;
-  const invalidDoc = {
-    sku: 'INVALID-TEST',
-    name: 'X', // too short
-    category: 'InvalidCategory', // not in enum
-    price: -99.99, // negative price
-    stockQuantity: -5 // negative stock
-  };
-
+const testSchemaValidation = async (req, res, next) => {
   try {
-    await db.collection('products').insertOne(invalidDoc);
+    const [rulesSummary, testResult] = await Promise.all([
+      getValidationRulesSummary(mongoose.connection.db),
+      testNativeValidationRejection(mongoose.connection.db)
+    ]);
+
     res.json({
-      success: false,
-      blockedByDatabase: false,
-      message:
-        'Document was inserted because $jsonSchema validator is not yet attached. Run `npm run setup-db` in backend.'
+      ...testResult,
+      rulesSummary
     });
   } catch (error) {
-    res.json({
-      success: true,
-      blockedByDatabase: true,
-      attemptedDocument: invalidDoc,
-      mongoErrorCode: error.code,
-      mongoErrorMessage: error.message
-    });
+    next(error);
+  }
+};
+
+/**
+ * GET /api/adbms/replication (Admin)
+ */
+const getReplicationDemo = async (req, res, next) => {
+  try {
+    const data = await inspectReplicationStatus();
+    res.json({ success: true, ...data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/adbms/sharding (Admin)
+ */
+const getShardingDemo = async (req, res, next) => {
+  try {
+    const data = await inspectShardingArchitecture();
+    res.json({ success: true, ...data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/adbms/security (Admin)
+ */
+const getSecurityDemo = async (req, res, next) => {
+  try {
+    const data = await inspectSecurityPosture();
+    res.json({ success: true, ...data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/adbms/backup (Admin)
+ */
+const getBackupDemo = async (req, res, next) => {
+  try {
+    const data = await getBackupRecoveryGuide();
+    res.json({ success: true, ...data });
+  } catch (error) {
+    next(error);
   }
 };
 
 /**
  * GET /api/adbms/file-organization-sim (Admin)
- * Educational simulation of Heap, Sequential, and Hashed file organization
- * using real product records from MongoDB.
  */
 const getFileOrganizationSim = async (req, res, next) => {
   try {
     const products = await Product.find().select('sku name category price').lean();
-
-    // 1. Heap file: unsorted insertion order
     const heapFile = products.map((p, idx) => ({
       slot: idx,
       sku: p.sku,
@@ -321,7 +441,6 @@ const getFileOrganizationSim = async (req, res, next) => {
       price: p.price
     }));
 
-    // 2. Sequential file: sorted by SKU search key
     const sequentialFile = [...products]
       .sort((a, b) => a.sku.localeCompare(b.sku))
       .map((p, idx) => ({
@@ -331,7 +450,6 @@ const getFileOrganizationSim = async (req, res, next) => {
         price: p.price
       }));
 
-    // 3. Hashed file: simple ASCII sum modulo 5 buckets
     const bucketCount = 5;
     const hashBuckets = Array.from({ length: bucketCount }, (_, i) => ({
       bucket: i,
@@ -350,7 +468,7 @@ const getFileOrganizationSim = async (req, res, next) => {
 
     res.json({
       success: true,
-      note: 'Educational simulation using live product SKUs. MongoDB itself stores documents using the WiredTiger B-Tree/LSM storage engine.',
+      note: 'Educational simulation using live product SKUs. MongoDB itself stores documents using the WiredTiger B-Tree engine.',
       recordCount: products.length,
       heapFile,
       sequentialFile,
@@ -361,11 +479,6 @@ const getFileOrganizationSim = async (req, res, next) => {
   }
 };
 
-/**
- * POST /api/adbms/query-playground (Admin)
- * Safe, read-only MongoDB query console (similar to OneCompiler / mongosh)
- * allowing admins to run find, aggregate, countDocuments, or explain on whitelisted collections.
- */
 const ALLOWED_PLAYGROUND_COLLECTIONS = [
   'users',
   'products',
@@ -374,6 +487,7 @@ const ALLOWED_PLAYGROUND_COLLECTIONS = [
   'refunds',
   'refundLogs',
   'inventoryLogs',
+  'notifications',
   'vw_customer_return_summary',
   'vw_product_return_analytics',
   'vw_refund_ledger'
@@ -421,23 +535,20 @@ const runQueryPlayground = async (req, res) => {
           message: 'For find(), query must be a JSON object such as {"category": "Audio"}.'
         });
       }
-      // Never project passwordHash even if users is queried
       const projection = collection === 'users' ? { passwordHash: 0 } : {};
-      output = await col
-        .find(parsedQuery, { projection })
-        .sort(parsedSort)
-        .limit(safeLimit)
-        .toArray();
+      output = await col.find(parsedQuery, { projection }).sort(parsedSort).limit(safeLimit).toArray();
     } else if (operation === 'aggregate') {
       if (!Array.isArray(parsedQuery)) {
         return res.status(400).json({
           success: false,
-          message: 'For aggregate(), pipeline must be a JSON array of stages such as [{"$match": ...}].'
+          message: 'For aggregate(), pipeline must be a JSON array of stages.'
         });
       }
-      // Strip $out / $merge stages to guarantee read-only execution
       const hasWriteStage = parsedQuery.some(
-        (stage) => stage && (Object.prototype.hasOwnProperty.call(stage, '$out') || Object.prototype.hasOwnProperty.call(stage, '$merge'))
+        (stage) =>
+          stage &&
+          (Object.prototype.hasOwnProperty.call(stage, '$out') ||
+            Object.prototype.hasOwnProperty.call(stage, '$merge'))
       );
       if (hasWriteStage) {
         return res.status(400).json({
@@ -446,9 +557,7 @@ const runQueryPlayground = async (req, res) => {
         });
       }
       const pipeline =
-        collection === 'users'
-          ? [...parsedQuery, { $project: { passwordHash: 0 } }]
-          : parsedQuery;
+        collection === 'users' ? [...parsedQuery, { $project: { passwordHash: 0 } }] : parsedQuery;
       output = await col.aggregate(pipeline).toArray();
     } else if (operation === 'countDocuments') {
       output = { count: await col.countDocuments(parsedQuery || {}) };
@@ -470,30 +579,34 @@ const runQueryPlayground = async (req, res) => {
       });
     }
 
-    const durationMs = Date.now() - startMs;
-
     res.json({
       success: true,
       collection,
       operation,
-      durationMs,
+      durationMs: Date.now() - startMs,
       resultCount: Array.isArray(output) ? output.length : 1,
       output
     });
   } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: error.message
-    });
+    res.status(400).json({ success: false, message: error.message });
   }
 };
 
 module.exports = {
   getAdbmsOverview,
+  runCrudDemo,
+  getAggregationDemos,
+  runIndexingDemo,
   runExplainDemo,
   runTransactionDemo,
+  getRelationshipsDemo,
+  getLookupDemo,
   queryMongoViews,
   testSchemaValidation,
+  getReplicationDemo,
+  getShardingDemo,
+  getSecurityDemo,
+  getBackupDemo,
   getFileOrganizationSim,
   runQueryPlayground
 };
